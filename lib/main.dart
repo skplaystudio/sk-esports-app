@@ -459,7 +459,7 @@ class _AdsterraBannerState extends State<AdsterraBanner> {
           return NavigationDecision.navigate;
         },
       ))
-      ..loadHtmlString(_buildAdHtml(widget.code), baseUrl: 'https://sahidkhanmewati02-source.github.io');
+      ..loadHtmlString(_buildAdHtml(widget.code), baseUrl: 'https://skplaystudio.github.io');
   }
   String _buildAdHtml(String code) => '''
 <!doctype html><html><head>
