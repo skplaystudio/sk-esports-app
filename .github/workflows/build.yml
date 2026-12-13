@@ -48,6 +48,14 @@ jobs:
           if gradle is None:
               raise SystemExit("Flutter app Gradle file not found")
           s = gradle.read_text(encoding="utf-8")
+          # Change only applicationId; preserve Firebase data/config and signing secrets.
+          import re
+          if gradle.suffix == ".kts":
+              s, count = re.subn(r'(?m)^(\s*applicationId\s*=\s*")[^"]+(")', r'\g<1>com.skplaystudio.skesports\g<2>', s)
+          else:
+              s, count = re.subn(r'(?m)^(\s*applicationId\s+")[^"]+(")', r'\g<1>com.skplaystudio.skesports\g<2>', s)
+          if count != 1:
+              raise SystemExit("Expected exactly one applicationId entry; refusing to build.")
           if gradle.suffix == ".kts":
               imports = "import java.util.Properties\nimport java.io.FileInputStream\n"
               if "import java.util.Properties" not in s:
