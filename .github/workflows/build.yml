@@ -5,6 +5,9 @@ on:
     branches: [ mega-update-v1, main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -169,3 +172,19 @@ jobs:
         with:
           name: SK-ESPORTS-App
           path: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Publish verified SK ESPORTS release
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-v1.0.1]')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.1
+          name: SK ESPORTS V1.0.1
+          target_commitish: main
+          body: |
+            SK ESPORTS V1.0.1
+
+            - Updated Android package name to com.skplaystudio.skesports.
+            - Built as a release APK and verified against the existing permanent signing keystore.
+            - Existing Firebase project and server-side user data remain unchanged.
+          files: build/app/outputs/flutter-apk/app-release.apk
+          make_latest: true
