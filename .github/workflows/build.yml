@@ -5,6 +5,7 @@ on:
     branches: [ mega-update-v1, main ]
   workflow_dispatch:
 
+# Release trigger: v1.2.0
 permissions:
   contents: write
 
