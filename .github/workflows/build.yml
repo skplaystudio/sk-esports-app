@@ -174,17 +174,18 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
 
       - name: Publish verified SK ESPORTS release
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-v1.0.1]')
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-v1.0.2]')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.1
-          name: SK ESPORTS V1.0.1
+          tag_name: v1.0.2
+          name: SK ESPORTS V1.0.2
           target_commitish: main
           body: |
-            SK ESPORTS V1.0.1
+            SK ESPORTS V1.0.2
 
-            - Updated Android package name to com.skplaystudio.skesports.
+            - Fixed Admin Panel match publishing with refreshed Firebase authentication and verified database response.
+            - Corrected the selected room release time handling.
+            - Kept the existing Android package name, Firebase project, user accounts and server-side data unchanged.
             - Built as a release APK and verified against the existing permanent signing keystore.
-            - Existing Firebase project and server-side user data remain unchanged.
           files: build/app/outputs/flutter-apk/app-release.apk
           make_latest: true
