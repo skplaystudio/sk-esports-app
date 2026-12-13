@@ -3334,6 +3334,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
     void _addMatch() {
+    if (!_can('matches_manage')) {
+      _msg('Match publish karne ki permission nahi hai.');
+      return;
+    }
     final tC = TextEditingController(),
         mapC = TextEditingController(text: 'Erangel'),
         modeC = TextEditingController(text: 'SOLO'),
@@ -3342,6 +3346,7 @@ class _HomeScreenState extends State<HomeScreen> {
         winC = TextEditingController(text: '175'),
         startC = TextEditingController(text: _dateTimeInput(DateTime.now().add(const Duration(hours: 1)))),
         roomC = TextEditingController(text: _dateTimeInput(DateTime.now().add(const Duration(minutes: 45))));
+    var publishing = false;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -3350,7 +3355,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: tC, decoration: const InputDecoration(labelText: 'Title')),
             TextField(controller: mapC, decoration: const InputDecoration(labelText: 'Map (Erangel/Miramar/Vikendi/Livik)')),
-            TextField(controller: modeC, decoration: const InputDecoration(labelText: 'Mode (SOLO/SQUAD)')),
+            TextField(controller: modeC, decoration: const InputDecoration(labelText: 'Mode (SOLO/DUO/SQUAD)')),
             TextField(controller: startC, readOnly: true, onTap: () => _pickDateTime(startC), decoration: const InputDecoration(labelText: 'Match Date & Time', suffixIcon: Icon(Icons.calendar_month))),
             const Padding(padding: EdgeInsets.symmetric(vertical: 4), child: Text('Registration auto-close selected match date & time par hoga.', style: TextStyle(fontSize: 11, color: Colors.amber))),
             TextField(controller: roomC, readOnly: true, onTap: () => _pickDateTime(roomC), decoration: const InputDecoration(labelText: 'Room ID Release Date & Time', suffixIcon: Icon(Icons.schedule))),
@@ -3360,48 +3365,97 @@ class _HomeScreenState extends State<HomeScreen> {
           ]),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(onPressed: publishing ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00E676)),
-            onPressed: () async {
-              if (tC.text.trim().isEmpty) return;
+            onPressed: publishing ? null : () async {
+              if (tC.text.trim().isEmpty) {
+                _msg('Match title enter karein.');
+                return;
+              }
               DateTime? parseTime(String v) => DateTime.tryParse(v.trim().replaceFirst(' ', 'T'));
               final st = parseTime(startC.text), rm = parseTime(roomC.text);
-              if (st == null || rm == null) return _msg('Calendar se match date/time aur room release select karein.');
-              Navigator.pop(ctx);
-              final created = await http.post(
-                Uri.parse('$kDbUrl/matches.json?auth=${widget.token}'),
-                body: jsonEncode({
+              if (st == null || rm == null) {
+                _msg('Calendar se match date/time aur room release select karein.');
+                return;
+              }
+              publishing = true;
+              if (ctx.mounted) (ctx as Element).markNeedsBuild();
+              try {
+                final sessionToken = await _freshAdminToken();
+                final now = DateTime.now().millisecondsSinceEpoch;
+                final matchData = <String, dynamic>{
                   'title': tC.text.trim(),
                   'map': mapC.text.trim(),
                   'mode': modeC.text.trim().toUpperCase(),
                   'time': _smartMatchTime({'startAt': st.millisecondsSinceEpoch}),
                   'startAt': st.millisecondsSinceEpoch,
-                  'createdAt': DateTime.now().millisecondsSinceEpoch,
+                  'createdAt': now,
                   'closeAt': st.millisecondsSinceEpoch,
-                  'roomReleaseAt': st.millisecondsSinceEpoch - const Duration(minutes: 15).inMilliseconds,
+                  'roomReleaseAt': rm.millisecondsSinceEpoch,
                   'hold': false,
                   'status': 'OPEN',
                   'fee': _num(feeC.text),
                   'kill': _num(killC.text),
                   'win': _num(winC.text),
-                  'slots': (mapC.text.trim().toLowerCase().contains('livik') ? 52 : 100) ~/ ((modeC.text.trim().toUpperCase().contains('SQUAD')) ? 4 : (modeC.text.trim().toUpperCase().contains('DUO') ? 2 : 1)),
-                              'joined': 0,
-            'rId': '15 min before match',
-            'rPass': '****',
-
-
-                }),
-              );
-              if (created.statusCode >= 200 && created.statusCode < 300) {
-                final key = (jsonDecode(created.body) as Map)['name']?.toString();
-                if (key != null) {
-                  final fresh = {'title': tC.text.trim(), 'collection': 0, 'prizeSent': 0, 'settled': false, 'status': 'OPEN', 'updatedAt': DateTime.now().millisecondsSinceEpoch};
-                  await http.put(Uri.parse('$kDbUrl/match_hisaab/$key.json?auth=${widget.token}'), body: jsonEncode(fresh));
+                  'slots': (mapC.text.trim().toLowerCase().contains('livik') ? 52 : 100) ~/
+                      (modeC.text.trim().toUpperCase().contains('SQUAD') ? 4 :
+                       (modeC.text.trim().toUpperCase().contains('DUO') ? 2 : 1)),
+                  'joined': 0,
+                  'rId': '15 min before match',
+                  'rPass': '****',
+                };
+                final created = await http.post(
+                  Uri.parse('$kDbUrl/matches.json?auth=$sessionToken'),
+                  headers: {'Content-Type': 'application/json'},
+                  body: jsonEncode(matchData),
+                ).timeout(const Duration(seconds: 25));
+                if (created.statusCode < 200 || created.statusCode >= 300) {
+                  String reason = created.body;
+                  try {
+                    final decodedError = jsonDecode(created.body);
+                    if (decodedError is Map && decodedError['error'] != null) reason = decodedError['error'].toString();
+                  } catch (_) {}
+                  throw Exception('Firebase match save reject (HTTP \${created.statusCode}): $reason');
                 }
+                final decoded = jsonDecode(created.body);
+                final key = decoded is Map ? decoded['name']?.toString() : null;
+                if (key == null || key.isEmpty) {
+                  throw Exception('Firebase ne match ID return nahi ki. Save verify nahi hua.');
+                }
+                var hisaabWarning = '';
+                if (isSuperAdmin) {
+                  try {
+                    final fresh = {
+                      'title': tC.text.trim(),
+                      'collection': 0,
+                      'prizeSent': 0,
+                      'settled': false,
+                      'status': 'OPEN',
+                      'updatedAt': DateTime.now().millisecondsSinceEpoch,
+                    };
+                    final h = await http.put(
+                      Uri.parse('$kDbUrl/match_hisaab/$key.json?auth=$sessionToken'),
+                      headers: {'Content-Type': 'application/json'},
+                      body: jsonEncode(fresh),
+                    ).timeout(const Duration(seconds: 20));
+                    if (h.statusCode < 200 || h.statusCode >= 300) {
+                      hisaabWarning = ' Match publish ho gaya, lekin match hisaab create nahi hua (HTTP \${h.statusCode}).';
+                    }
+                  } catch (e) {
+                    hisaabWarning = ' Match publish ho gaya, lekin match hisaab create nahi hua: $e';
+                  }
+                }
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) {
+                  _msg('Match successfully publish ho gaya! ID: $key.$hisaabWarning');
+                  await _sync();
+                }
+              } catch (e) {
+                publishing = false;
+                if (ctx.mounted) (ctx as Element).markNeedsBuild();
+                if (mounted) _msg(e.toString().replaceFirst('Exception: ', ''));
               }
-              _msg('Match Live!');
-              _sync();
             },
             child: const Text('Publish', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
           ),
