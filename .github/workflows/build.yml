@@ -25,14 +25,13 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
-          settings = Path("android/settings.gradle")
-          root = Path("android/build.gradle")
+          settings = Path("android/settings.gradle.kts")
+          root = Path("android/build.gradle.kts")
           if not settings.exists() or not root.exists():
-              raise SystemExit("Flutter generated Gradle Groovy files were not found")
+              raise SystemExit("Flutter generated Kotlin Gradle files were not found")
 
-          def replace_repositories(source, scope):
+          def replace_block(source, scope, repo_lines):
               scope_start = source.find(scope)
               if scope_start < 0:
                   raise SystemExit("Missing Gradle scope: " + scope)
@@ -52,26 +51,32 @@ jobs:
                           break
               if finish < 0:
                   raise SystemExit("Unclosed repositories block in " + scope)
-              lines = ["repositories {", "        google()"]
-              if scope == "pluginManagement":
-                  lines.append("        gradlePluginPortal()")
-              lines.extend([
-                  "        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }",
-                  "        mavenCentral()",
-                  "    }",
-              ])
-              return source[:start] + "\n".join(lines) + source[finish:]
+              replacement = "repositories {\n" + "\n".join("        " + line for line in repo_lines) + "\n    }"
+              return source[:start] + replacement + source[finish:]
 
           settings_text = settings.read_text(encoding="utf-8")
-          settings_text = replace_repositories(settings_text, "pluginManagement")
-          kotlin_pattern = r'(id\s+["\']org\.jetbrains\.kotlin\.android["\']\s+version\s+["\'])[^"\']+(["\']\s+apply\s+false)'
-          settings_text, count = re.subn(kotlin_pattern, r'\g<1>2.2.20\g<2>', settings_text, count=1)
-          if count != 1:
-              raise SystemExit("Could not pin the generated Kotlin Android plugin to 2.2.20")
+          settings_text = replace_block(
+              settings_text,
+              "pluginManagement",
+              [
+                  "google()",
+                  "gradlePluginPortal()",
+                  'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }',
+                  "mavenCentral()",
+              ],
+          )
           settings.write_text(settings_text, encoding="utf-8")
 
           root_text = root.read_text(encoding="utf-8")
-          root_text = replace_repositories(root_text, "allprojects")
+          root_text = replace_block(
+              root_text,
+              "allprojects",
+              [
+                  "google()",
+                  'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }',
+                  "mavenCentral()",
+              ],
+          )
           root.write_text(root_text, encoding="utf-8")
           print("Google Maven, Gradle Plugin Portal and Google-hosted Maven Central mirror configured.")
           PY
