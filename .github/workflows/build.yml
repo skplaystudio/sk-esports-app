@@ -2,7 +2,7 @@ name: Build SK ESPORTS APK
 
 on:
   push:
-    branches: [ mega-update-v1, main, player-ui-redesign ]
+    branches: [ mega-update-v1, main, player-ui-redesign, clean-stable-fix ]
   workflow_dispatch:
 
 # Release trigger: v1.2.0
