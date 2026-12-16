@@ -558,7 +558,11 @@ class _HomeScreenState extends State<HomeScreen> {
     'chat_moderate': 'Chat • Pin and delete messages',
   };
   bool _can(String key) => isSuperAdmin || (_isCoAdmin && _adminPermissions[key] == true);
-  int _tab = 0, _wallet = 0;
+  int _tab = 0, _wallet = 0, _coins = 0;
+  String _matchFilter = 'All Lobbies';
+  int _bannerIndex = 0;
+  Timer? _bannerTicker;
+  final PageController _bannerController = PageController();
   String _ign = 'Player', _bgmiId = 'Not Set', _upiId = 'skesports@upi', _qrUrl = '';
   String _joinAdUrl = 'https://example.com', _roomAdUrl = 'https://example.com';
   String _promoImageUrl = '', _promoClickUrl = '';
@@ -582,12 +586,15 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _matchTicker = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted) setState(() => _clock = DateTime.now()); });
+    _bannerTicker = Timer.periodic(const Duration(seconds: 3), (_) { if (!mounted || !_bannerController.hasClients) return; _bannerIndex = (_bannerIndex + 1) % 3; _bannerController.animateToPage(_bannerIndex, duration: const Duration(milliseconds: 450), curve: Curves.easeInOut); });
     _sync();
   }
 
   @override
   void dispose() {
     _matchTicker?.cancel();
+    _bannerTicker?.cancel();
+    _bannerController.dispose();
     _upiC.dispose(); _qrC.dispose(); _joinAdUrlController.dispose(); _roomAdUrlController.dispose(); _promoImageUrlController.dispose(); _promoClickUrlController.dispose(); _adsterraBannerCodeController.dispose();
     _chatC.dispose(); _aboutLinksC.dispose(); _rulesC.dispose();
     super.dispose();
@@ -772,6 +779,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _ign = d['ign'] ?? 'SK_Player';
         _bgmiId = d['bgmiId'] ?? 'Not Set';
         _wallet = _num(d['wallet']);
+        _coins = _num(d['coins']);
         _isCoAdmin = !isSuperAdmin && d['role'] == 'coadmin';
         if (_isCoAdmin) {
           _permissionLoadError = '';
@@ -1321,6 +1329,12 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _matchBanner(String title, String subtitle, IconData icon) => Container(
+    margin: const EdgeInsets.fromLTRB(12, 7, 12, 7), padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF124A37), Color(0xFF111D2C), Color(0xFF211A10)]), borderRadius: BorderRadius.circular(16), border: Border.all(color: kEmerald.withOpacity(.3))),
+    child: Row(children: [Container(width: 45, height: 45, decoration: BoxDecoration(color: kGold.withOpacity(.14), borderRadius: BorderRadius.circular(13)), child: Icon(icon, color: kGold, size: 24)), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900)), const SizedBox(height: 4), Text(subtitle, maxLines: 2, style: const TextStyle(color: kMuted, fontSize: 10))])]),
+  );
+
   Widget _arenaStat(IconData icon, String value, String label) {
     return Expanded(child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 9),
@@ -1388,6 +1402,8 @@ class _HomeScreenState extends State<HomeScreen> {
             const Text('Secure transactions • Live account balance', style: TextStyle(color: kMuted, fontSize: 10)),
           ]),
         ),
+        const SizedBox(height: 10),
+        Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: kSurface, borderRadius: BorderRadius.circular(14), border: Border.all(color: kBorder)), child: Row(children: [const Icon(Icons.monetization_on, color: kGold, size: 25), const SizedBox(width: 9), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('$_coins COINS', style: const TextStyle(color: kGold, fontWeight: FontWeight.w900, fontSize: 15)), const Text('1,000 Coins = ₹10', style: TextStyle(color: kMuted, fontSize: 10))])), const Text('REDEEM', style: TextStyle(color: kEmerald, fontSize: 10, fontWeight: FontWeight.w900))])),
         const SizedBox(height: 11),
         Row(children: [
           Expanded(child: ElevatedButton(onPressed: _deposit, style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)), child: const Text('Add Money', style: TextStyle(color: Colors.black)))),
@@ -3776,6 +3792,15 @@ class _HomeScreenState extends State<HomeScreen> {
     // Restore Super Admin dashboard shortcuts above Matches; Co-Admin tools stay in Admin tab.
     final showSuperAdminShortcuts = isSuperAdmin;
     final leadingItems = (showBanner ? 1 : 0) + (showSuperAdminShortcuts ? 1 : 0);
+    final filteredMatches = _matches.where((dynamic item) {
+      if (item is! Map || _matchFilter == 'All Lobbies') return true;
+      final mode = (item['mode'] ?? '').toString().toUpperCase();
+      if (_matchFilter == 'Squad') return mode.contains('SQUAD');
+      if (_matchFilter == 'Duo') return mode.contains('DUO');
+      if (_matchFilter == 'TDM 5% fee') return mode.contains('TDM');
+      if (_matchFilter == 'Free Scrims') return _num(item['fee']) == 0 || mode.contains('FREE');
+      return true;
+    }).toList();
     final pages = [
       Column(children: [
         Container(
@@ -3790,11 +3815,13 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('WELCOME TO THE ARENA', style: TextStyle(color: kEmerald, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+                const Text('SK ESPORTS', style: TextStyle(color: kEmerald, fontSize: 17, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
                 const SizedBox(height: 5),
                 Text(_ign, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 3),
-                Text('BGMI ID  •  $_bgmiId', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: kMuted)),
+                Text('BGMI ID  •  $_bgmiId  •  LEVEL 30+', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: kMuted)),
+                const SizedBox(height: 5),
+                Text('$_coins COINS', style: const TextStyle(color: kGold, fontSize: 11, fontWeight: FontWeight.w900)),
               ])),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
@@ -3803,7 +3830,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   const Icon(Icons.account_balance_wallet_outlined, color: kGold, size: 17),
                   const SizedBox(height: 3),
                   Text('₹$_wallet', style: const TextStyle(color: kGold, fontWeight: FontWeight.w900, fontSize: 15)),
-                  const Text('WALLET', style: TextStyle(color: kMuted, fontSize: 8, fontWeight: FontWeight.w800)),
+                  const Text('CASH', style: TextStyle(color: kMuted, fontSize: 8, fontWeight: FontWeight.w800)),
                 ]),
               ),
             ]),
@@ -3821,16 +3848,25 @@ class _HomeScreenState extends State<HomeScreen> {
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 2),
           child: Row(children: [
             const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('TOURNAMENTS', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: .7)),
+              Text('MATCH LOBBIES', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: .7)),
               SizedBox(height: 3),
-              Text('Choose your lobby and secure your slot', style: TextStyle(color: kMuted, fontSize: 10)),
+              Text('Choose your mode and secure your slot', style: TextStyle(color: kMuted, fontSize: 10)),
             ])),
             IconButton(tooltip: 'Refresh matches', onPressed: _sync, icon: const Icon(Icons.refresh, color: kEmerald)),
           ]),
         ),
+        SizedBox(height: 104, child: PageView(controller: _bannerController, onPageChanged: (v) => _bannerIndex = v, children: [
+          _matchBanner('CUSTOM BGMI LOBBIES', 'Compete • Win • Climb the leaderboard', Icons.sports_esports),
+          _matchBanner('SQUAD • DUO • TDM', 'Find your mode and join an active lobby', Icons.groups),
+          _matchBanner('ROOM DETAILS WITHOUT ADS', 'Room ID & Password for joined players', Icons.vpn_key),
+        ])),
+        SizedBox(height: 40, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
+          for (final f in ['All Lobbies','Squad','Duo','TDM 5% fee','Free Scrims'])
+            Padding(padding: const EdgeInsets.only(right: 7), child: ChoiceChip(label: Text(f, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800)), selected: _matchFilter == f, onSelected: (_) => setState(() => _matchFilter = f), selectedColor: kEmerald.withOpacity(.22), backgroundColor: kSurface, showCheckmark: false)),
+        ])),
         Expanded(child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
-        itemCount: _matches.length + leadingItems,
+        itemCount: filteredMatches.length + leadingItems,
         itemBuilder: (_, i) {
           if (showSuperAdminShortcuts && i == (showPromo ? 1 : 0)) {
             return _adminQuickActions();
@@ -3854,7 +3890,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             );
           }
-          final m = _matches[i - leadingItems],
+          final m = filteredMatches[i - leadingItems],
               joined = m['isJoined'] == true,
               isFull = _matchPlayerCount(m) >= _num(m['slots']),
               closed = _matchClosed(m),
@@ -3996,6 +4032,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: 8),
                   ],
                 ],
+                if (joined) Align(alignment: Alignment.centerLeft, child: Padding(padding: const EdgeInsets.only(bottom: 8), child: SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: () => _showRoomAfterAd(m), icon: const Icon(Icons.vpn_key, size: 16), label: const Text('VIEW ROOM ID & PASS', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11)), style: OutlinedButton.styleFrom(foregroundColor: kEmerald, side: const BorderSide(color: kEmerald))))),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
@@ -4082,6 +4119,12 @@ class _HomeScreenState extends State<HomeScreen> {
       _chatPage(),
       if (isAdmin)
         ListView(padding: const EdgeInsets.all(14), children: [
+          const Text('SK ESPORTS ADMIN CONSOLE', style: TextStyle(color: kEmerald, fontWeight: FontWeight.w900, fontSize: 17)),
+          const SizedBox(height: 5),
+          const Text('Manage lobbies, players, payments, content and permissions', style: TextStyle(color: kMuted, fontSize: 11)),
+          const SizedBox(height: 12),
+          _adminQuickActions(),
+          const SizedBox(height: 8),
           if (_isCoAdmin) ...[
             const Text('CO-ADMIN CONTROL PANEL', style: TextStyle(color: Color(0xFFF59E0B), fontWeight: FontWeight.bold, fontSize: 16)),
             const SizedBox(height: 10),
