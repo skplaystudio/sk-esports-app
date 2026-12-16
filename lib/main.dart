@@ -4341,31 +4341,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
 }
-).hasMatch(playerUid)) {
-                    _msg('Valid 6–15 digit BGMI UID enter karein.');
-                    return;
-                  }
-                  Navigator.pop(ctx);
-                  await _saveRedeemRequest(
-                    type: 'BGMI_UC',
-                    details: {
-                      'amount': pack['price'],
-                      'uc': pack['uc'],
-                      'bonusUc': pack['bonus'],
-                      'bgmiUid': playerUid,
-                      'pack': '${pack['uc']} UC + ${pack['bonus']} Bonus UC • ₹${pack['price']}',
-                    },
-                  );
-                },
-                child: const Text('SUBMIT REDEEM REQUEST'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-    uid.dispose();
-  }
 
 
   Widget _walletMetric(String title, String value, IconData icon, Color color) {
