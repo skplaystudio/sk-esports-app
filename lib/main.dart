@@ -1300,6 +1300,34 @@ class _HomeScreenState extends State<HomeScreen> {
 
 
 
+  Widget _matchInfoChip(IconData icon, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(color: kSurfaceRaised, borderRadius: BorderRadius.circular(8), border: Border.all(color: kBorder)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 12, color: kGold),
+        const SizedBox(width: 4),
+        Text(label, style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800)),
+      ]),
+    );
+  }
+
+  Widget _arenaStat(IconData icon, String value, String label) {
+    return Expanded(child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 9),
+      decoration: BoxDecoration(color: Colors.black.withOpacity(.18), borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.white.withOpacity(.07))),
+      child: Row(children: [
+        Icon(icon, color: kEmerald, size: 15),
+        const SizedBox(width: 5),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900)),
+          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 7, color: kMuted, fontWeight: FontWeight.w800)),
+        ])),
+      ]),
+    ));
+  }
+
   Widget _walletPage() {
     final creditedStatuses = {'CREDITED','APPROVED','SUCCESS','COMPLETED','REFUNDED'};
     final debitStatuses = {'DEBITED','WITHDRAWN','WITHDRAWAL'};
@@ -3726,8 +3754,58 @@ class _HomeScreenState extends State<HomeScreen> {
     final leadingItems = (showBanner ? 1 : 0) + (showSuperAdminShortcuts ? 1 : 0);
     final pages = [
       Column(children: [
+        Container(
+          margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+              colors: [Color(0xFF12352B), Color(0xFF0D141F), Color(0xFF101B2A)]),
+            borderRadius: BorderRadius.circular(19),
+            border: Border.all(color: kEmerald.withOpacity(.28)),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('WELCOME TO THE ARENA', style: TextStyle(color: kEmerald, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+                const SizedBox(height: 5),
+                Text(_ign, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 3),
+                Text('BGMI ID  •  $_bgmiId', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: kMuted)),
+              ])),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(color: kGold.withOpacity(.12), borderRadius: BorderRadius.circular(12), border: Border.all(color: kGold.withOpacity(.3))),
+                child: Column(children: [
+                  const Icon(Icons.account_balance_wallet_outlined, color: kGold, size: 17),
+                  const SizedBox(height: 3),
+                  Text('₹$_wallet', style: const TextStyle(color: kGold, fontWeight: FontWeight.w900, fontSize: 15)),
+                  const Text('WALLET', style: TextStyle(color: kMuted, fontSize: 8, fontWeight: FontWeight.w800)),
+                ]),
+              ),
+            ]),
+            const SizedBox(height: 13),
+            Row(children: [
+              _arenaStat(Icons.sports_esports, '${_matches.length}', 'LIVE LOBBIES'),
+              const SizedBox(width: 7),
+              _arenaStat(Icons.verified_user_outlined, '30+', 'LEVEL RULE'),
+              const SizedBox(width: 7),
+              _arenaStat(Icons.bolt, 'BGMI', 'CUSTOM MATCHES'),
+            ]),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 2),
+          child: Row(children: [
+            const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('TOURNAMENTS', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: .7)),
+              SizedBox(height: 3),
+              Text('Choose your lobby and secure your slot', style: TextStyle(color: kMuted, fontSize: 10)),
+            ])),
+            IconButton(tooltip: 'Refresh matches', onPressed: _sync, icon: const Icon(Icons.refresh, color: kEmerald)),
+          ]),
+        ),
         Expanded(child: ListView.builder(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
         itemCount: _matches.length + leadingItems,
         itemBuilder: (_, i) {
           if (showSuperAdminShortcuts && i == (showPromo ? 1 : 0)) {
@@ -3759,15 +3837,31 @@ class _HomeScreenState extends State<HomeScreen> {
               roomReady = _roomAvailable(m);
           return Card(
             margin: const EdgeInsets.only(bottom: 12),
+            elevation: 0,
+            color: kSurface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(17),
+              side: BorderSide(color: joined ? kEmerald.withOpacity(.45) : kBorder),
+            ),
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  Expanded(
-                    child: Text(
-                      '${m['title']} (${m['map']} • ${m['mode']})',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                  Container(width: 38, height: 38,
+                    decoration: BoxDecoration(color: kEmerald.withOpacity(.12), borderRadius: BorderRadius.circular(11)),
+                    child: const Icon(Icons.sports_esports, color: kEmerald, size: 20)),
+                  const SizedBox(width: 9),
+                  Expanded(child: Text('${m['title']}',
+                    maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15))),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: (joined ? kEmerald : (closed || isFull ? Colors.redAccent : kGold)).withOpacity(.12),
+                      borderRadius: BorderRadius.circular(20),
                     ),
+                    child: Text(joined ? 'JOINED' : (closed ? 'CLOSED' : (isFull ? 'FULL' : 'OPEN')),
+                      style: TextStyle(color: joined ? kEmerald : (closed || isFull ? Colors.redAccent : kGold), fontSize: 9, fontWeight: FontWeight.w900)),
                   ),
                   if (_can('matches_manage'))
                     IconButton(
@@ -3778,10 +3872,20 @@ class _HomeScreenState extends State<HomeScreen> {
                       },
                     ),
                 ]),
-                Text(
-                  'Time: ${_smartMatchTime(m)} | Entry: ₹${m['fee']} | Kill: ₹${m['kill']} | Win: ₹${m['win']}',
-                  style: const TextStyle(color: Colors.grey, fontSize: 12),
-                ),
+                const SizedBox(height: 10),
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  _matchInfoChip(Icons.map_outlined, '${m['map']}'),
+                  _matchInfoChip(Icons.groups_outlined, '${m['mode']}'),
+                  _matchInfoChip(Icons.currency_rupee, 'Entry ₹${m['fee']}'),
+                  _matchInfoChip(Icons.emoji_events_outlined, 'Win ₹${m['win']}'),
+                ]),
+                const SizedBox(height: 9),
+                Row(children: [
+                  const Icon(Icons.schedule, size: 14, color: kMuted),
+                  const SizedBox(width: 5),
+                  Expanded(child: Text(_smartMatchTime(m), style: const TextStyle(color: kMuted, fontSize: 10))),
+                  Text('Kill ₹${m['kill']}', style: const TextStyle(color: kGold, fontSize: 10, fontWeight: FontWeight.w800)),
+                ]),
                 if (_isMatchCompleted(m)) ...[
                   const SizedBox(height: 5),
                   Row(children: [
@@ -3790,7 +3894,30 @@ class _HomeScreenState extends State<HomeScreen> {
                     Text('${_matchPlayerCount(m)}/${_num(m['slots'])} Players', style: const TextStyle(color: Colors.grey, fontSize: 11)),
                   ]),
                 ],
-                Text('Join: ${_isMatchCompleted(m) ? 'COMPLETED' : (closed ? 'CLOSED' : 'OPEN')} • Room: ${m['hold'] == true ? 'HOLD' : (roomReady ? 'RELEASED' : '15 min before match')}', style: const TextStyle(fontSize: 11, color: Colors.amber)),
+                Container(
+                  margin: const EdgeInsets.only(top: 9, bottom: 5),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(color: kAppBg, borderRadius: BorderRadius.circular(10)),
+                  child: Column(children: [
+                    Row(children: [
+                      const Icon(Icons.people_alt_outlined, size: 14, color: kMuted),
+                      const SizedBox(width: 6),
+                      Expanded(child: Text('${_matchPlayerCount(m)} / ${m['slots']} PLAYERS JOINED',
+                        style: const TextStyle(color: kMuted, fontSize: 9, fontWeight: FontWeight.w900))),
+                      Text(m['hold'] == true ? 'ON HOLD' : (roomReady ? 'ROOM READY' : 'ROOM BEFORE MATCH'),
+                        style: const TextStyle(color: kEmerald, fontSize: 8, fontWeight: FontWeight.w900)),
+                    ]),
+                    const SizedBox(height: 7),
+                    ClipRRect(borderRadius: BorderRadius.circular(12), child: LinearProgressIndicator(
+                      minHeight: 6,
+                      value: _num(m['slots']) <= 0 ? 0.0 : (_matchPlayerCount(m) / _num(m['slots'])).clamp(0.0, 1.0).toDouble(),
+                      backgroundColor: kSurfaceRaised,
+                      valueColor: const AlwaysStoppedAnimation<Color>(kEmerald),
+                    )),
+                  ]),
+                ),
+                Text('Registration: ${_isMatchCompleted(m) ? 'COMPLETED' : (closed ? 'CLOSED' : 'OPEN')}',
+                  style: const TextStyle(fontSize: 9, color: kMuted, fontWeight: FontWeight.w800)),
                 if (joined || isAdmin) ...[
                   const SizedBox(height: 8),
                   if (isSuperAdmin) ...[
