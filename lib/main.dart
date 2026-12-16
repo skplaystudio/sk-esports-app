@@ -1332,7 +1332,31 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _matchBanner(String title, String subtitle, IconData icon) => Container(
     margin: const EdgeInsets.fromLTRB(12, 7, 12, 7), padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF124A37), Color(0xFF111D2C), Color(0xFF211A10)]), borderRadius: BorderRadius.circular(16), border: Border.all(color: kEmerald.withOpacity(.3))),
-    child: Row(children: [Container(width: 45, height: 45, decoration: BoxDecoration(color: kGold.withOpacity(.14), borderRadius: BorderRadius.circular(13)), child: Icon(icon, color: kGold, size: 24)), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900)), const SizedBox(height: 4), Text(subtitle, maxLines: 2, style: const TextStyle(color: kMuted, fontSize: 10))])]),
+    child: Row(
+      children: [
+        Container(
+          width: 45,
+          height: 45,
+          decoration: BoxDecoration(
+            color: kGold.withOpacity(.14),
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Icon(icon, color: kGold, size: 24),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 4),
+              Text(subtitle, maxLines: 2, style: const TextStyle(color: kMuted, fontSize: 10)),
+            ],
+          ),
+        ),
+      ],
+    ),
   );
 
   Widget _arenaStat(IconData icon, String value, String label) {
@@ -4032,7 +4056,28 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: 8),
                   ],
                 ],
-                if (joined) Align(alignment: Alignment.centerLeft, child: Padding(padding: const EdgeInsets.only(bottom: 8), child: SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: () => _showRoomAfterAd(m), icon: const Icon(Icons.vpn_key, size: 16), label: const Text('VIEW ROOM ID & PASS', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11)), style: OutlinedButton.styleFrom(foregroundColor: kEmerald, side: const BorderSide(color: kEmerald))))),
+                if (joined)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () => _showRoomAfterAd(m),
+                          icon: const Icon(Icons.vpn_key, size: 16),
+                          label: const Text(
+                            'VIEW ROOM ID & PASS',
+                            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: kEmerald,
+                            side: const BorderSide(color: kEmerald),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
