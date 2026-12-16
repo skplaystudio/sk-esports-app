@@ -1300,6 +1300,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
 
 
+  Widget _profileInfoRow(IconData icon, String label, String value) {
+    return Row(children: [
+      Icon(icon, color: kMuted, size: 16), const SizedBox(width: 8),
+      SizedBox(width: 84, child: Text(label, style: const TextStyle(color: kMuted, fontSize: 9, fontWeight: FontWeight.w900))),
+      Expanded(child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis,
+        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700))),
+    ]);
+  }
+
   Widget _matchInfoChip(IconData icon, String label) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -1359,12 +1368,27 @@ class _HomeScreenState extends State<HomeScreen> {
       return '${names[dt.month-1]} ${dt.year}';
     }
     return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(children: [
-        Card(child: Padding(padding: const EdgeInsets.all(16), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          const Text('AVAILABLE WALLET BALANCE', style: TextStyle(color: Colors.grey, fontSize: 11)),
-          Text('₹$_wallet', style: const TextStyle(fontSize: 27, fontWeight: FontWeight.bold, color: Color(0xFF10B981))),
-        ]))),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+              colors: [Color(0xFF12352B), Color(0xFF0D141F), Color(0xFF111C2A)]),
+            borderRadius: BorderRadius.circular(19), border: Border.all(color: kEmerald.withOpacity(.3)),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Expanded(child: Text('MAIN WALLET BALANCE', style: TextStyle(color: kMuted, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1))),
+              const Icon(Icons.shield_outlined, color: kEmerald, size: 18),
+            ]),
+            const SizedBox(height: 7),
+            Text('₹$_wallet', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w900, color: Colors.white)),
+            const SizedBox(height: 3),
+            const Text('Secure transactions • Live account balance', style: TextStyle(color: kMuted, fontSize: 10)),
+          ]),
+        ),
+        const SizedBox(height: 11),
         Row(children: [
           Expanded(child: ElevatedButton(onPressed: _deposit, style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)), child: const Text('Add Money', style: TextStyle(color: Colors.black)))),
           const SizedBox(width: 8),
@@ -1388,7 +1412,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const Align(alignment: Alignment.centerLeft, child: Padding(padding: EdgeInsets.only(top: 14,bottom: 5), child: Text('MONTH-WISE EARNINGS', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF59E0B))))),
           SizedBox(height: 64, child: ListView(scrollDirection: Axis.horizontal, children: monthKeys.map((k)=>Container(width: 126, margin: const EdgeInsets.only(right: 8), child: Card(child: Padding(padding: const EdgeInsets.all(10), child: Column(mainAxisAlignment: MainAxisAlignment.center,crossAxisAlignment: CrossAxisAlignment.start,children:[Text(monthLabel(k),style: const TextStyle(fontSize: 12,color: Colors.grey)),const SizedBox(height: 4),Text('₹${monthly[k]}',style: const TextStyle(fontWeight: FontWeight.bold,color: Color(0xFF10B981),fontSize: 17))]))))).toList())),
         ],
-        const Align(alignment: Alignment.centerLeft, child: Padding(padding: EdgeInsets.only(top: 12,bottom: 6), child: Text('ALL TRANSACTION HISTORY', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF59E0B))))),
+        const Align(alignment: Alignment.centerLeft, child: Padding(padding: EdgeInsets.only(top: 12,bottom: 6), child: Text('TRANSACTION HISTORY', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF59E0B))))),
         Expanded(child: _txns.isEmpty ? const Center(child: Text('Abhi koi wallet transaction nahi hai.')) : ListView.builder(itemCount: _txns.length,itemBuilder: (_,i)=>ListTile(leading: const Icon(Icons.receipt_long,color: Color(0xFFF59E0B)),title: Text('${_txns[i]['title'] ?? 'Wallet Transaction'}'),subtitle: Text('${_txns[i]['sub'] ?? ''} • ${_txns[i]['status'] ?? ''}\\n${_formatHistoryDateTime(_txns[i])}'),trailing: Text('₹${_txns[i]['amt'] ?? 0}')))),
       ]),
     );
@@ -4010,9 +4034,39 @@ class _HomeScreenState extends State<HomeScreen> {
       ]),
       const PlayerEarnPage(),
       _walletPage(),
-      ListView(padding: const EdgeInsets.all(16), children: [
-        Card(child: ListTile(title: Text(_ign), subtitle: Text('BGMI ID: $_bgmiId\n${widget.email}\nAccount Access: ${isSuperAdmin ? 'SUPER ADMIN' : (_isCoAdmin ? 'CO-ADMIN' : 'PLAYER')}'))),
-
+      ListView(padding: const EdgeInsets.fromLTRB(14, 14, 14, 24), children: [
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+              colors: [Color(0xFF12352B), Color(0xFF0D141F), Color(0xFF131E2E)]),
+            borderRadius: BorderRadius.circular(19), border: Border.all(color: kEmerald.withOpacity(.3)),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Container(width: 52, height: 52, decoration: BoxDecoration(color: kEmerald.withOpacity(.15),
+                borderRadius: BorderRadius.circular(16), border: Border.all(color: kEmerald.withOpacity(.35))),
+                child: const Icon(Icons.person, color: kEmerald, size: 28)),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(_ign, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 4),
+                Text(isSuperAdmin ? 'SUPER ADMIN' : (_isCoAdmin ? 'CO-ADMIN' : 'PLAYER ACCOUNT'),
+                  style: const TextStyle(color: kEmerald, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: .8)),
+              ])),
+              const Icon(Icons.verified_user_outlined, color: kGold, size: 22),
+            ]),
+            const SizedBox(height: 14),
+            const Divider(color: kBorder),
+            const SizedBox(height: 7),
+            _profileInfoRow(Icons.badge_outlined, 'BGMI ID', _bgmiId),
+            const SizedBox(height: 9),
+            _profileInfoRow(Icons.mail_outline, 'EMAIL', widget.email),
+            const SizedBox(height: 9),
+            _profileInfoRow(Icons.account_balance_wallet_outlined, 'MAIN WALLET', '₹$_wallet'),
+          ]),
+        ),
+        const SizedBox(height: 12),
         Card(child: Padding(padding: const EdgeInsets.all(14), child: Text('RULES:\n$_rulesText'))),
         ..._aboutLinks.map((link) => Padding(padding: const EdgeInsets.only(bottom: 7), child: OutlinedButton.icon(onPressed: () async { final uri = Uri.tryParse(link['url'].toString()); if (uri != null && !await launchUrl(uri, mode: LaunchMode.externalApplication)) { await Clipboard.setData(ClipboardData(text: link['url'].toString())); _msg('Link copied!'); } }, icon: const Icon(Icons.open_in_new), label: Text(link['label'].toString())))),
                 OutlinedButton(
