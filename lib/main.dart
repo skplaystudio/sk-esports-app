@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'player_earn_page.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -3851,6 +3852,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
       ]),
+      const PlayerEarnPage(),
       _walletPage(),
       ListView(padding: const EdgeInsets.all(16), children: [
         Card(child: ListTile(title: Text(_ign), subtitle: Text('BGMI ID: $_bgmiId\n${widget.email}\nAccount Access: ${isSuperAdmin ? 'SUPER ADMIN' : (_isCoAdmin ? 'CO-ADMIN' : 'PLAYER')}'))),
@@ -3963,11 +3965,9 @@ class _HomeScreenState extends State<HomeScreen> {
 ]; 
     // Keep Wallet in its original second-tab position for players and Co-Admins.
     // Super Admin gets the Finance dashboard in that same second-tab position.
-    final navPages = isSuperAdmin
-        ? [pages[0], pages[1], pages[3], pages[4], pages[2]]
-        : isAdmin
-            ? [pages[0], pages[1], pages[3], pages[4], pages[2]]
-            : [pages[0], pages[1], pages[3], pages[2]];
+    final navPages = isAdmin
+        ? [pages[0], pages[1], pages[2], pages[4], pages[5], pages[3]]
+        : [pages[0], pages[1], pages[2], pages[3]];
     return Scaffold(
       appBar: AppBar(
         backgroundColor: const Color(0xFF0D141F),
@@ -4009,7 +4009,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       title: const Text('My Wallet & Earnings'),
                       backgroundColor: const Color(0xFF0D141F),
                     ),
-                    body: pages[1],
+                    body: pages[2],
                   )));
                 },
                 child: Padding(
@@ -4032,7 +4032,7 @@ class _HomeScreenState extends State<HomeScreen> {
         selectedItemColor: const Color(0xFF10B981),
         unselectedItemColor: const Color(0xFF94A3B8),
         onTap: (i) {
-          if (isSuperAdmin && i == 1) {
+          if (isSuperAdmin && i == 2) {
             _showFinanceDashboard();
             return;
           }
@@ -4040,6 +4040,7 @@ class _HomeScreenState extends State<HomeScreen> {
         },
         items: [
           const BottomNavigationBarItem(icon: Icon(Icons.gamepad), label: 'Matches'),
+          const BottomNavigationBarItem(icon: Icon(Icons.bolt), label: 'Earn'),
           BottomNavigationBarItem(
             icon: Icon(isSuperAdmin ? Icons.analytics : Icons.account_balance_wallet),
             label: isSuperAdmin ? 'Finance' : 'Wallet',
