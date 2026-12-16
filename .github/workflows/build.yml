@@ -25,40 +25,55 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
           settings = Path("android/settings.gradle.kts")
           root_gradle = Path("android/build.gradle.kts")
           if not settings.exists() or not root_gradle.exists():
               raise SystemExit("Expected generated Kotlin Gradle files are missing")
 
-          mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
-          repositories = "repositories {\\n        google()\\n        " + mirror + "\\n        gradlePluginPortal()\\n        mavenCentral()\\n    }"
+          def replace_repositories(source):
+              start = source.find("repositories {")
+              if start < 0:
+                  raise SystemExit("Gradle repositories block not found")
+              open_brace = source.find("{", start)
+              depth = 0
+              end = -1
+              for pos in range(open_brace, len(source)):
+                  if source[pos] == "{":
+                      depth += 1
+                  elif source[pos] == "}":
+                      depth -= 1
+                      if depth == 0:
+                          end = pos + 1
+                          break
+              if end < 0:
+                  raise SystemExit("Gradle repositories block is malformed")
+              replacement = "\n".join([
+                  "repositories {",
+                  "        google()",
+                  '        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }',
+                  "        gradlePluginPortal()",
+                  "        mavenCentral()",
+                  "    }",
+              ])
+              return source[:start] + replacement + source[end:]
 
-          text = settings.read_text(encoding="utf-8")
-          text, count = re.subn(r"repositories\\s*\\{[^{}]*\\}", repositories, text, count=1)
-          if count != 1:
-              raise SystemExit("Could not safely update pluginManagement repositories")
-          text = re.sub(
-              r'(id\\(["\\']org\\.jetbrains\\.kotlin\\.android["\\']\\)\\s+version\\s+["\\'])[^"\\']+(["\\']\\s+apply\\s+false)',
-              r'\\g<1>2.2.20\\g<2>',
-              text,
-              count=1,
-          )
-          if 'id("org.jetbrains.kotlin.android") version "2.2.20" apply false' not in text:
-              raise SystemExit("Could not pin Kotlin Android plugin to 2.2.20")
-          settings.write_text(text, encoding="utf-8")
+          text = replace_repositories(settings.read_text(encoding="utf-8"))
+          lines = text.splitlines()
+          found = False
+          for i, line in enumerate(lines):
+              if 'id("org.jetbrains.kotlin.android")' in line:
+                  indent = line[:len(line) - len(line.lstrip())]
+                  lines[i] = indent + 'id("org.jetbrains.kotlin.android") version "2.2.20" apply false'
+                  found = True
+                  break
+          if not found:
+              raise SystemExit("Kotlin Android plugin declaration not found")
+          settings.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-          text = root_gradle.read_text(encoding="utf-8")
-          text, count = re.subn(r"repositories\\s*\\{[^{}]*\\}", repositories, text)
-          if count < 1:
-              raise SystemExit("Could not safely update project repositories")
+          text = replace_repositories(root_gradle.read_text(encoding="utf-8"))
           root_gradle.write_text(text, encoding="utf-8")
-
-          wrapper = Path("android/gradle/wrapper/gradle-wrapper.properties")
-          print("Configured plugin/project repositories; Kotlin Android plugin pinned to 2.2.20")
-          if wrapper.exists():
-              print(next((line for line in wrapper.read_text().splitlines() if line.startswith("distributionUrl=")), "Gradle wrapper URL not found"))
+          print("Google Maven + Google-hosted Maven Central mirror + Plugin Portal configured; Kotlin pinned to 2.2.20")
           PY
 
       - name: Cache Gradle dependencies
