@@ -49,7 +49,7 @@ class _PlayerEarnPageState extends State<PlayerEarnPage> {
       }),
     )),
     section('OFFICIAL CHANNEL TASKS', 'Visit our official community channels'),
-    task(Icons.telegram, 'Official Telegram', '@SK_ESPORTSOFFICIAL', 'OPEN', () => open('https://t.me/SK_ESPORTSOFFICIAL')),
+    task(Icons.send, 'Official Telegram', '@SK_ESPORTSOFFICIAL', 'OPEN', () => open('https://t.me/SK_ESPORTSOFFICIAL')),
     task(Icons.play_circle_fill, 'YouTube Channel', 'SK Sahid YT', 'OPEN', () => open('https://youtube.com/@sk_sahidyt'), color: Colors.redAccent),
     task(Icons.camera_alt, 'Instagram', 'SK Sahid YT 07', 'OPEN', () => open('https://www.instagram.com/sksahidyt07/'), color: Colors.pinkAccent),
     section('MORE OFFERS', 'Additional earning partners'),
