@@ -22,7 +22,7 @@ const Color kBorder = Color(0xFF1D2F45);
 const Color kEmerald = Color(0xFF10B981);
 const Color kGold = Color(0xFFF59E0B);
 const Color kCyan = Color(0xFF38BDF8);
-const Color kMuted = Color(0xFF94A3B8);
+const Color kMuted = Color(0xFFF8FAFC);
 
 void main() => runApp(MaterialApp(
       title: 'SK ESPORTS',
@@ -60,7 +60,7 @@ void main() => runApp(MaterialApp(
         )),
         textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: kGold)),
         bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-          backgroundColor: Color(0xFF090E16), selectedItemColor: kEmerald, unselectedItemColor: kMuted,
+          backgroundColor: kAppBg, selectedItemColor: kEmerald, unselectedItemColor: kMuted,
           selectedLabelStyle: TextStyle(fontSize: 10, fontWeight: FontWeight.w900),
           unselectedLabelStyle: TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
           type: BottomNavigationBarType.fixed, elevation: 0,
@@ -572,7 +572,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String _superAdminUid = '';
   DateTime _clock = DateTime.now();
   Timer? _matchTicker;
-  List _matches = [], _txns = [], _deps = [], _withs = [], _users = [], _chatMessages = [], _aboutLinks = [], _matchAccounts = [];
+  List _matches = [], _txns = [], _redeems = [], _deps = [], _withs = [], _users = [], _chatMessages = [], _aboutLinks = [], _matchAccounts = [];
   String _rulesText = 'BGMI Level 30+ ID required.\nRoom ID & Password match se 15 minute pehle milega.\nChat mein abuse, spam aur personal details share na karein.\nEntry fee aur withdrawal ke liye sahi UTR/UPI details dein.';
   final _chatC = TextEditingController(), _aboutLinksC = TextEditingController(), _rulesC = TextEditingController();
   final _upiC = TextEditingController(), _qrC = TextEditingController();
@@ -817,6 +817,10 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       }
 
+      try {
+        final rr = await http.get(Uri.parse('$kDbUrl/redeem_requests/' + widget.uid + '.json?auth=' + sessionToken)).timeout(const Duration(seconds:10));
+        if(rr.statusCode==200){final raw=rr.body.trim()=='null'?<dynamic,dynamic>{}:jsonDecode(rr.body) as Map;_redeems=raw.entries.where((e)=>e.value is Map).map((e)=><String,dynamic>{'id':e.key.toString(),...Map<String,dynamic>.from(e.value as Map)}).toList()..sort((x,y)=>_historyTimestamp(y).compareTo(_historyTimestamp(x)));}
+      } catch (_) { /* Optional history only. */ }
       final mRes = await http.get(Uri.parse('$kDbUrl/matches.json?auth=${sessionToken}'));
       if (mRes.statusCode != 200) throw Exception('Matches read failed (${mRes.statusCode}); matches ko write/reset nahi kiya gaya.');
       if (mRes.body != 'null') {
@@ -1376,7 +1380,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _matchBanner(String title, String subtitle, IconData icon) => Container(
     margin: const EdgeInsets.fromLTRB(12, 7, 12, 7), padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF124A37), Color(0xFF111D2C), Color(0xFF211A10)]), borderRadius: BorderRadius.circular(16), border: Border.all(color: kEmerald.withOpacity(.3))),
+    decoration: BoxDecoration(gradient: const LinearGradient(colors: [kSurface, kSurfaceRaised, kSurfaceRaised]), borderRadius: BorderRadius.circular(16), border: Border.all(color: kEmerald.withOpacity(.3))),
     child: Row(
       children: [
         Container(
@@ -1421,102 +1425,49 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _walletPage() {
-    final creditedStatuses = {'CREDITED','APPROVED','SUCCESS','COMPLETED','REFUNDED'};
-    final debitStatuses = {'DEBITED','WITHDRAWN','WITHDRAWAL'};
-    int credits = 0, debits = 0, monthCredits = 0;
-    final now = DateTime.now();
-    final monthly = <String, int>{};
-    for (final t in _txns) {
-      final amount = _num(t['amt']).round();
-      final status = (t['status'] ?? '').toString().toUpperCase();
-      final title = (t['title'] ?? '').toString().toLowerCase();
-      final isCredit = creditedStatuses.contains(status) || title.contains('reward') || title.contains('prize') || title.contains('referral') || title.contains('win') || title.contains('share') || title.contains('credit');
-      final isDebit = debitStatuses.contains(status) || title.contains('entry fee') || title.contains('withdraw');
-      final stamp = _historyTimestamp(t);
-      if (isCredit) {
-        credits += amount;
-        if (stamp > 0) {
-          final dt = DateTime.fromMillisecondsSinceEpoch(stamp);
-          final key = '${dt.year}-${dt.month.toString().padLeft(2,'0')}';
-          monthly[key] = (monthly[key] ?? 0) + amount;
-          if (dt.year == now.year && dt.month == now.month) monthCredits += amount;
-        }
-      } else if (isDebit) { debits += amount; }
-    }
-    final monthKeys = monthly.keys.toList()..sort((a,b)=>b.compareTo(a));
-    String monthLabel(String key) {
-      final parts = key.split('-');
-      final dt = DateTime(int.parse(parts[0]), int.parse(parts[1]));
-      const names = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-      return '${names[dt.month-1]} ${dt.year}';
-    }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-              colors: [Color(0xFF12352B), Color(0xFF0D141F), Color(0xFF111C2A)]),
-            borderRadius: BorderRadius.circular(19), border: Border.all(color: kEmerald.withOpacity(.3)),
-          ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              const Expanded(child: Text('MAIN WALLET BALANCE', style: TextStyle(color: kMuted, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1))),
-              const Icon(Icons.shield_outlined, color: kEmerald, size: 18),
-            ]),
-            const SizedBox(height: 7),
-            Text('₹$_wallet', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w900, color: Colors.white)),
-            const SizedBox(height: 3),
-            const Text('Secure transactions • Live account balance', style: TextStyle(color: kMuted, fontSize: 10)),
-          ]),
-        ),
-        const SizedBox(height: 10),
-        Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: kSurface, borderRadius: BorderRadius.circular(14), border: Border.all(color: kBorder)), child: Row(children: [const Icon(Icons.monetization_on, color: kGold, size: 25), const SizedBox(width: 9), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('$_coins COINS', style: const TextStyle(color: kGold, fontWeight: FontWeight.w900, fontSize: 15)), const Text('1,000 Coins = ₹10', style: TextStyle(color: kMuted, fontSize: 10))])), const Text('REDEEM', style: TextStyle(color: kEmerald, fontSize: 10, fontWeight: FontWeight.w900))])),
-        const SizedBox(height: 11),
-        Container(
-          padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: kSurface, borderRadius: BorderRadius.circular(15), border: Border.all(color: kBorder)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('3-IN-1 REDEEM CENTER', style: TextStyle(color: kGold, fontSize: 13, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 3), const Text('Request processing within 12 hours • verification required', style: TextStyle(color: kMuted, fontSize: 9)),
-            const SizedBox(height: 10),
-            Row(children: [
-              Expanded(child: OutlinedButton(onPressed: _requestUpiRedeem, child: const Text('UPI CASH\nMin ₹50'))),
-              const SizedBox(width: 6),
-              Expanded(child: OutlinedButton(onPressed: _requestGiftRedeem, child: const Text('GOOGLE PLAY\n₹10–₹500'))),
-              const SizedBox(width: 6),
-              Expanded(child: OutlinedButton(onPressed: _requestUcRedeem, child: const Text('BGMI UC\n11 PACKS'))),
-            ]),
-          ]),
-        ),
-        const SizedBox(height: 10),
-        Row(children: [
-          Expanded(child: ElevatedButton(onPressed: _deposit, style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)), child: const Text('Add Money', style: TextStyle(color: Colors.black)))),
-          const SizedBox(width: 8),
-          Expanded(child: OutlinedButton(onPressed: _withdraw, child: const Text('Withdraw'))),
-          const SizedBox(width: 8),
-          if (!isAdmin) IconButton(tooltip: 'UPI / QR', onPressed: _deposit, icon: const Icon(Icons.qr_code_2, color: Color(0xFFF59E0B))),
-          if (isSuperAdmin) IconButton(tooltip: 'Payment Settings', onPressed: _showPaymentSettingsDialog, icon: const Icon(Icons.settings, color: Color(0xFFF59E0B))),
-        ]),
-        if (!isSuperAdmin) Row(children: [
-          Expanded(child: _walletMetric('All-time Credits', '₹$credits', Icons.trending_up, const Color(0xFF10B981))),
-          const SizedBox(width: 8),
-          Expanded(child: _walletMetric('This Month', '₹$monthCredits', Icons.calendar_month, const Color(0xFFF59E0B))),
-        ]),
-        const SizedBox(height: 8),
-        Row(children: [
-          Expanded(child: _walletMetric('Total Debits', '₹$debits', Icons.trending_down, Colors.redAccent)),
-          const SizedBox(width: 8),
-          Expanded(child: _walletMetric('Transactions', _txns.length.toString(), Icons.receipt_long, Colors.lightBlueAccent)),
-        ]),
-        if (!isSuperAdmin && monthKeys.isNotEmpty) ...[
-          const Align(alignment: Alignment.centerLeft, child: Padding(padding: EdgeInsets.only(top: 14,bottom: 5), child: Text('MONTH-WISE EARNINGS', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF59E0B))))),
-          SizedBox(height: 64, child: ListView(scrollDirection: Axis.horizontal, children: monthKeys.map((k)=>Container(width: 126, margin: const EdgeInsets.only(right: 8), child: Card(child: Padding(padding: const EdgeInsets.all(10), child: Column(mainAxisAlignment: MainAxisAlignment.center,crossAxisAlignment: CrossAxisAlignment.start,children:[Text(monthLabel(k),style: const TextStyle(fontSize: 12,color: Colors.grey)),const SizedBox(height: 4),Text('₹${monthly[k]}',style: const TextStyle(fontWeight: FontWeight.bold,color: Color(0xFF10B981),fontSize: 17))]))))).toList())),
-        ],
-        const Align(alignment: Alignment.centerLeft, child: Padding(padding: EdgeInsets.only(top: 12,bottom: 6), child: Text('TRANSACTION HISTORY', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF59E0B))))),
-        Expanded(child: _txns.isEmpty ? const Center(child: Text('Abhi koi wallet transaction nahi hai.')) : ListView.builder(itemCount: _txns.length,itemBuilder: (_,i)=>ListTile(leading: const Icon(Icons.receipt_long,color: Color(0xFFF59E0B)),title: Text('${_txns[i]['title'] ?? 'Wallet Transaction'}'),subtitle: Text('${_txns[i]['sub'] ?? ''} • ${_txns[i]['status'] ?? ''}\n${_formatHistoryDateTime(_txns[i])}'),trailing: Text('₹${_txns[i]['amt'] ?? 0}')))),
-      ]),
-    );
+    final history=<Map<String,dynamic>>[..._txns.map((e)=><String,dynamic>{...Map<String,dynamic>.from(e),'_kind':'WALLET'}),..._redeems.map((e)=><String,dynamic>{...Map<String,dynamic>.from(e),'_kind':'REDEEM'})]..sort((x,y)=>_historyTimestamp(y).compareTo(_historyTimestamp(x)));
+    Color badgeColor(String s){final v=s.toUpperCase();if(const {'APPROVED','SUCCESS','COMPLETED','CREDITED','REFUNDED'}.contains(v))return kEmerald;if(const {'REJECTED','FAILED','CANCELLED'}.contains(v))return const Color(0xFFFB7185);return kGold;}
+    Widget method(IconData icon,String title,String sub,Color color,VoidCallback tap)=>Expanded(child:InkWell(onTap:tap,borderRadius:BorderRadius.circular(12),child:Container(height:105,padding:const EdgeInsets.all(7),decoration:BoxDecoration(color:kSurfaceRaised,borderRadius:BorderRadius.circular(12),border:Border.all(color:kBorder)),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Icon(icon,color:color,size:23),const SizedBox(height:8),Text(title,textAlign:TextAlign.center,style:TextStyle(color:color,fontSize:10,fontWeight:FontWeight.w900)),const SizedBox(height:4),Text(sub,textAlign:TextAlign.center,style:const TextStyle(color:kMuted,fontSize:8))]))));
+    return ListView(padding:const EdgeInsets.fromLTRB(14,14,14,24),children:[
+      Container(padding:const EdgeInsets.all(18),decoration:BoxDecoration(color:kSurface,borderRadius:BorderRadius.circular(18),border:Border.all(color:kBorder)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[const Expanded(child:Text('AVAILABLE CASH BALANCE',style:TextStyle(color:kMuted,fontSize:10,fontWeight:FontWeight.w900,letterSpacing:.8))),Container(padding:const EdgeInsets.symmetric(horizontal:9,vertical:6),decoration:BoxDecoration(color:kSurfaceRaised,borderRadius:BorderRadius.circular(20),border:Border.all(color:kGold.withOpacity(.4))),child:const Text('1,000 Coins = ₹10',style:TextStyle(color:kGold,fontSize:9,fontWeight:FontWeight.w900)))]),
+        const SizedBox(height:10),Text('₹$_wallet',style:const TextStyle(color:Colors.white,fontSize:36,fontWeight:FontWeight.w900)),const SizedBox(height:4),Text('$_coins Coins available',style:const TextStyle(color:kGold,fontSize:10,fontWeight:FontWeight.w800)),const SizedBox(height:16),
+        Row(children:[Expanded(child:ElevatedButton.icon(onPressed:_deposit,icon:const Icon(Icons.qr_code_2_rounded,size:16),label:const Text('+ ADD CASH (UPI QR)',textAlign:TextAlign.center),style:ElevatedButton.styleFrom(backgroundColor:kEmerald,foregroundColor:const Color(0xFF03150E),padding:const EdgeInsets.symmetric(horizontal:6,vertical:13)))),const SizedBox(width:8),Expanded(child:OutlinedButton.icon(onPressed:_showRedeemChooser,icon:const Icon(Icons.redeem_rounded,size:16),label:const Text('REDEEM CENTER',textAlign:TextAlign.center),style:OutlinedButton.styleFrom(foregroundColor:kEmerald,side:const BorderSide(color:kEmerald),padding:const EdgeInsets.symmetric(horizontal:6,vertical:13))))]),
+        const SizedBox(height:10),SizedBox(width:double.infinity,child:ElevatedButton.icon(onPressed:_requestCoinConversion,icon:const Icon(Icons.currency_exchange_rounded),label:const Text('CONVERT 1,000 COINS → ₹10.00 CASH'),style:ElevatedButton.styleFrom(backgroundColor:kGold,foregroundColor:const Color(0xFF1A1202),padding:const EdgeInsets.symmetric(vertical:14)))),
+      ])),
+      const SizedBox(height:12),
+      Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:kSurface,borderRadius:BorderRadius.circular(17),border:Border.all(color:kBorder)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[const Expanded(child:Text('3-IN-1 REDEEM CENTER',style:TextStyle(color:kGold,fontSize:13,fontWeight:FontWeight.w900))),Container(padding:const EdgeInsets.symmetric(horizontal:8,vertical:5),decoration:BoxDecoration(color:kSurfaceRaised,borderRadius:BorderRadius.circular(20)),child:const Text('WITHIN 12 HOURS',style:TextStyle(color:kEmerald,fontSize:8,fontWeight:FontWeight.w900)))]),
+        const SizedBox(height:4),const Text('Choose your reward method',style:TextStyle(color:kMuted,fontSize:9)),const SizedBox(height:12),
+        Row(children:[method(Icons.account_balance_rounded,'UPI CASH','Min ₹50 • Any ₹',kEmerald,_requestUpiRedeem),const SizedBox(width:7),method(Icons.shop_rounded,'GOOGLE PLAY','₹10 - ₹500',kCyan,_requestGiftRedeem),const SizedBox(width:7),method(Icons.sports_esports_rounded,'BGMI UC','12 UC - 24000 UC',kGold,_requestUcRedeem)]),
+      ])),
+      const SizedBox(height:12),
+      Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:kSurface,borderRadius:BorderRadius.circular(17),border:Border.all(color:kBorder)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        const Text('REDEEM & WALLET HISTORY',style:TextStyle(color:kGold,fontSize:12,fontWeight:FontWeight.w900)),const SizedBox(height:10),
+        if(history.isEmpty)const Padding(padding:EdgeInsets.symmetric(vertical:18),child:Center(child:Text('Abhi koi wallet ya redeem history nahi hai.',style:TextStyle(color:kMuted,fontSize:11))))
+        else ...history.map((e){final kind=(e['_kind']??'WALLET').toString(),title=(e['title']??e['type']??'Wallet Transaction').toString().replaceAll('_',' '),status=(e['status']??'PENDING').toString().toUpperCase(),code=(e['redeemCode']??e['giftCode']??e['code']??'').toString().trim(),detail=(e['sub']??e['upiId']??e['pack']??e['type']??'').toString().replaceAll(' • ','\n');final amount=_num(e['amt']??e['amount']).round(),color=badgeColor(status);return Container(margin:const EdgeInsets.only(bottom:8),padding:const EdgeInsets.all(11),decoration:BoxDecoration(color:kSurfaceRaised,borderRadius:BorderRadius.circular(12),border:Border.all(color:kBorder)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Row(children:[Icon(kind=='REDEEM'?Icons.redeem_rounded:Icons.receipt_long_rounded,color:kind=='REDEEM'?kCyan:kEmerald,size:18),const SizedBox(width:8),Expanded(child:Text(title,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:11,fontWeight:FontWeight.w900))),Container(padding:const EdgeInsets.symmetric(horizontal:8,vertical:4),decoration:BoxDecoration(color:color.withOpacity(.12),borderRadius:BorderRadius.circular(20),border:Border.all(color:color.withOpacity(.4))),child:Text(status,style:TextStyle(color:color,fontSize:8,fontWeight:FontWeight.w900)))]),
+          if(detail.isNotEmpty)Padding(padding:const EdgeInsets.only(top:7),child:Text(detail,style:const TextStyle(color:kMuted,fontSize:10),softWrap:true)),
+          Padding(padding:const EdgeInsets.only(top:5),child:Row(children:[Expanded(child:Text(_formatHistoryDateTime(e),style:const TextStyle(color:kMuted,fontSize:9))),if(amount>0)Text('₹$amount',style:const TextStyle(color:kGold,fontSize:12,fontWeight:FontWeight.w900))])),
+          if(code.isNotEmpty)Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()async{await Clipboard.setData(ClipboardData(text:code));_msg('Redeem code copied.');},icon:const Icon(Icons.copy_rounded,size:14),label:const Text('COPY CODE'))),
+        ]));}),
+      ])),
+    ]);
+  }
+
+  void _showRedeemChooser(){showDialog<void>(context:context,builder:(ctx)=>AlertDialog(backgroundColor:kSurface,title:const Text('Choose Redeem Method'),content:Column(mainAxisSize:MainAxisSize.min,children:[
+    ListTile(leading:const Icon(Icons.account_balance_rounded,color:kEmerald),title:const Text('UPI Cash • Min ₹50'),onTap(){Navigator.pop(ctx);_requestUpiRedeem();}),
+    ListTile(leading:const Icon(Icons.shop_rounded,color:kCyan),title:const Text('Google Play • ₹10 - ₹500'),onTap(){Navigator.pop(ctx);_requestGiftRedeem();}),
+    ListTile(leading:const Icon(Icons.sports_esports_rounded,color:kGold),title:const Text('BGMI UC • 12 - 24000 UC'),onTap(){Navigator.pop(ctx);_requestUcRedeem();}),
+  ])));}
+
+  Future<void> _requestCoinConversion() async {
+    if(_coins<1000)return _msg('Convert karne ke liye kam se kam 1,000 coins chahiye.');
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(backgroundColor:kSurface,title:const Text('Convert 1,000 Coins?'),content:const Text('1,000 coins = ₹10.00 cash. Request admin verification ke liye pending jayegi. Approval se pehle coins ya cash balance mein koi change nahi hoga.'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),ElevatedButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Submit Request'))]));
+    if(ok!=true)return;
+    final id=DateTime.now().microsecondsSinceEpoch.toString(),now=DateTime.now().millisecondsSinceEpoch;
+    final data={'uid':widget.uid,'email':widget.email,'coins':1000,'cashAmount':10,'status':'PENDING','createdAt':now};
+    try{final uri=Uri.parse('$kDbUrl/coin_conversion_requests/'+widget.uid+'/'+id+'.json?auth='+widget.token);final r=await http.put(uri,body:jsonEncode(data)).timeout(const Duration(seconds:15));if(r.statusCode<200||r.statusCode>=300)throw Exception('HTTP '+r.statusCode.toString());_msg('Conversion request pending verification mein submit ho gayi. Coins aur cash unchanged hain.');await _sync();}catch(e){_msg('Conversion request submit nahi hui: $e');}
   }
 
   Future<void> _saveRedeemRequest({required String type, required Map<String, dynamic> details}) async {
@@ -4094,7 +4045,7 @@ class _HomeScreenState extends State<HomeScreen> {
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
             gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-              colors: [Color(0xFF12352B), Color(0xFF0D141F), Color(0xFF131E2E)]),
+              colors: [kSurface, Color(0xFF0D141F), Color(0xFF131E2E)]),
             borderRadius: BorderRadius.circular(19), border: Border.all(color: kEmerald.withOpacity(.3)),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -4269,7 +4220,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       body: _loading ? const Center(child: CircularProgressIndicator()) : navPages[_tab],
       bottomNavigationBar: BottomNavigationBar(
-        type: BottomNavigationBarType.fixed, backgroundColor: const Color(0xFF090E16), elevation: 0,
+        type: BottomNavigationBarType.fixed, backgroundColor: const kAppBg, elevation: 0,
         selectedFontSize: 10, unselectedFontSize: 10, currentIndex: _tab,
         selectedItemColor: kEmerald, unselectedItemColor: kMuted,
         onTap: (i) => setState(() => _tab = i),
