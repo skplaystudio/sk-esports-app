@@ -1512,6 +1512,7 @@ class _HomeScreenState extends State<HomeScreen> {
     )));
   }
 
+  // BGMI pack requests are submitted as pending redeem records; wallet balances stay untouched.
   Future<void> _requestUcRedeem() async {
     const packs = <Map<String, int>>[
       {'price': 15, 'uc': 12, 'bonus': 1},
