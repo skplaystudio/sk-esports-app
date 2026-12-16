@@ -32,44 +32,48 @@ jobs:
           if not settings.exists() or not root.exists():
               raise SystemExit("Flutter generated Gradle Groovy files were not found")
 
-          settings_text = settings.read_text(encoding="utf-8")
-          plugin_repos = """repositories {
-                  google()
-                  gradlePluginPortal()
-                  maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
-                  mavenCentral()
-              }"""
-          settings_text, count = re.subn(
-              r'(pluginManagement\s*\{[\s\S]*?repositories\s*\{)[\s\S]*?(\})',
-              lambda m: m.group(1) + "\\n" + plugin_repos + "\\n    " + m.group(2),
-              settings_text,
-              count=1,
-          )
-          if count != 1:
-              raise SystemExit("Could not locate pluginManagement.repositories in settings.gradle")
+          def replace_repositories(source, scope):
+              scope_start = source.find(scope)
+              if scope_start < 0:
+                  raise SystemExit("Missing Gradle scope: " + scope)
+              start = source.find("repositories {", scope_start)
+              if start < 0:
+                  raise SystemExit("Missing repositories block in " + scope)
+              brace = source.find("{", start)
+              depth = 0
+              finish = -1
+              for index in range(brace, len(source)):
+                  if source[index] == "{":
+                      depth += 1
+                  elif source[index] == "}":
+                      depth -= 1
+                      if depth == 0:
+                          finish = index + 1
+                          break
+              if finish < 0:
+                  raise SystemExit("Unclosed repositories block in " + scope)
+              lines = ["repositories {", "        google()"]
+              if scope == "pluginManagement":
+                  lines.append("        gradlePluginPortal()")
+              lines.extend([
+                  "        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }",
+                  "        mavenCentral()",
+                  "    }",
+              ])
+              return source[:start] + "\n".join(lines) + source[finish:]
 
-          kotlin_pattern = r'(id\s+[\'"]org\.jetbrains\.kotlin\.android[\'"]\s+version\s+[\'"])[^\'"]+([\'"]\s+apply\s+false)'
-          settings_text, kotlin_count = re.subn(kotlin_pattern, r'\g<1>2.2.20\g<2>', settings_text, count=1)
-          if kotlin_count != 1:
+          settings_text = settings.read_text(encoding="utf-8")
+          settings_text = replace_repositories(settings_text, "pluginManagement")
+          kotlin_pattern = r'(id\s+["\']org\.jetbrains\.kotlin\.android["\']\s+version\s+["\'])[^"\']+(["\']\s+apply\s+false)'
+          settings_text, count = re.subn(kotlin_pattern, r'\g<1>2.2.20\g<2>', settings_text, count=1)
+          if count != 1:
               raise SystemExit("Could not pin the generated Kotlin Android plugin to 2.2.20")
           settings.write_text(settings_text, encoding="utf-8")
 
           root_text = root.read_text(encoding="utf-8")
-          dependency_repos = """repositories {
-                  google()
-                  maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
-                  mavenCentral()
-              }"""
-          root_text, root_count = re.subn(
-              r'(allprojects\s*\{[\s\S]*?repositories\s*\{)[\s\S]*?(\})',
-              lambda m: m.group(1) + "\\n" + dependency_repos + "\\n    " + m.group(2),
-              root_text,
-              count=1,
-          )
-          if root_count != 1:
-              raise SystemExit("Could not locate allprojects.repositories in build.gradle")
+          root_text = replace_repositories(root_text, "allprojects")
           root.write_text(root_text, encoding="utf-8")
-          print("Gradle repositories configured; Kotlin Android plugin pinned to 2.2.20.")
+          print("Google Maven, Gradle Plugin Portal and Google-hosted Maven Central mirror configured.")
           PY
 
       - name: Cache Gradle dependencies
