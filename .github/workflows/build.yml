@@ -21,6 +21,50 @@ jobs:
 
       - run: flutter create . --platforms=android
 
+      - name: Stabilize Android Gradle repositories and Kotlin
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          settings = Path("android/settings.gradle.kts")
+          root_gradle = Path("android/build.gradle.kts")
+          if not settings.exists() or not root_gradle.exists():
+              raise SystemExit("Expected generated Kotlin Gradle files are missing")
+
+          mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
+          repositories = "repositories {\\n        google()\\n        " + mirror + "\\n        gradlePluginPortal()\\n        mavenCentral()\\n    }"
+
+          text = settings.read_text(encoding="utf-8")
+          text, count = re.subn(r"repositories\\s*\\{[^{}]*\\}", repositories, text, count=1)
+          if count != 1:
+              raise SystemExit("Could not safely update pluginManagement repositories")
+          text = re.sub(
+              r'(id\\(["\\']org\\.jetbrains\\.kotlin\\.android["\\']\\)\\s+version\\s+["\\'])[^"\\']+(["\\']\\s+apply\\s+false)',
+              r'\\g<1>2.2.20\\g<2>',
+              text,
+              count=1,
+          )
+          if 'id("org.jetbrains.kotlin.android") version "2.2.20" apply false' not in text:
+              raise SystemExit("Could not pin Kotlin Android plugin to 2.2.20")
+          settings.write_text(text, encoding="utf-8")
+
+          text = root_gradle.read_text(encoding="utf-8")
+          text, count = re.subn(r"repositories\\s*\\{[^{}]*\\}", repositories, text)
+          if count < 1:
+              raise SystemExit("Could not safely update project repositories")
+          root_gradle.write_text(text, encoding="utf-8")
+
+          wrapper = Path("android/gradle/wrapper/gradle-wrapper.properties")
+          print("Configured plugin/project repositories; Kotlin Android plugin pinned to 2.2.20")
+          if wrapper.exists():
+              print(next((line for line in wrapper.read_text().splitlines() if line.startswith("distributionUrl=")), "Gradle wrapper URL not found"))
+          PY
+
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
+
+
       - name: Configure permanent release signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -151,7 +195,19 @@ jobs:
 
       - run: flutter pub get
       - run: flutter --version
-      - run: flutter build apk --release
+      - name: Build release APK (retry transient repository failures)
+        run: |
+          for attempt in 1 2 3; do
+            echo "Release build attempt $attempt/3"
+            if flutter build apk --release --no-daemon --max-workers=2; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep $((attempt * 30))
+            fi
+          done
+          echo "Release build failed after 3 attempts"
+          exit 1
 
       - name: Verify APK is signed with the permanent keystore
         env:
