@@ -15,32 +15,61 @@ const String kApiKey = 'AIzaSyDdXPfU6_RkgFXyq58nUeEFIQI3JI_nVf0';
 const String kDbUrl = 'https://sk-esports-live-default-rtdb.asia-southeast1.firebasedatabase.app';
 const String kAdmin = 'sahidkhanmewati02@gmail.com';
 
+const Color kAppBg = Color(0xFF06090E);
+const Color kSurface = Color(0xFF0D141F);
+const Color kSurfaceRaised = Color(0xFF131E2E);
+const Color kBorder = Color(0xFF1D2F45);
+const Color kEmerald = Color(0xFF10B981);
+const Color kGold = Color(0xFFF59E0B);
+const Color kCyan = Color(0xFF38BDF8);
+const Color kMuted = Color(0xFF94A3B8);
+
 void main() => runApp(MaterialApp(
       title: 'SK ESPORTS',
       debugShowCheckedModeBanner: false,
       theme: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: const Color(0xFF06090E),
-        cardColor: const Color(0xFF0D141F),
-        colorScheme: ThemeData.dark().colorScheme.copyWith(
-          primary: const Color(0xFF10B981),
-          secondary: const Color(0xFFF59E0B),
-          surface: const Color(0xFF0D141F),
-        ),
+        useMaterial3: false,
+        scaffoldBackgroundColor: kAppBg,
+        cardColor: kSurface,
+        colorScheme: ThemeData.dark().colorScheme.copyWith(primary: kEmerald, secondary: kGold, surface: kSurface),
+        textTheme: ThemeData.dark().textTheme.apply(bodyColor: const Color(0xFFF8FAFC), displayColor: const Color(0xFFF8FAFC)),
         appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF06090E),
-          foregroundColor: Color(0xFFF8FAFC),
-          elevation: 0,
-          centerTitle: false,
+          backgroundColor: kSurface, foregroundColor: Color(0xFFF8FAFC), elevation: 0, centerTitle: false,
+          titleTextStyle: TextStyle(color: Color(0xFFF8FAFC), fontSize: 16, fontWeight: FontWeight.w900),
+          iconTheme: IconThemeData(color: Color(0xFFF8FAFC)),
         ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true, fillColor: kSurfaceRaised,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          labelStyle: const TextStyle(color: kMuted, fontSize: 13),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: kBorder)),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: kBorder)),
+          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: kEmerald, width: 1.5)),
+        ),
+        elevatedButtonTheme: ElevatedButtonThemeData(style: ElevatedButton.styleFrom(
+          backgroundColor: kEmerald, foregroundColor: const Color(0xFF03150E), elevation: 0,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          textStyle: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
+        )),
+        outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(
+          foregroundColor: kEmerald, side: const BorderSide(color: kBorder),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11),
+        )),
+        textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: kGold)),
         bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-          backgroundColor: Color(0xFF090E16),
-          selectedItemColor: Color(0xFF10B981),
-          unselectedItemColor: Color(0xFF94A3B8),
-          selectedLabelStyle: TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
-          unselectedLabelStyle: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-          type: BottomNavigationBarType.fixed,
-          elevation: 0,
+          backgroundColor: Color(0xFF090E16), selectedItemColor: kEmerald, unselectedItemColor: kMuted,
+          selectedLabelStyle: TextStyle(fontSize: 10, fontWeight: FontWeight.w900),
+          unselectedLabelStyle: TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
+          type: BottomNavigationBarType.fixed, elevation: 0,
         ),
+        snackBarTheme: SnackBarThemeData(
+          backgroundColor: kSurfaceRaised, behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        dividerTheme: const DividerThemeData(color: kBorder, thickness: 1),
       ),
       home: const AuthScreen(),
     ));
@@ -369,7 +398,7 @@ class _AuthScreenState extends State<AuthScreen> {
       return const Scaffold(body: Center(child: CircularProgressIndicator(color: Color(0xFFF59E0B))));
     }
     return Scaffold(
-      backgroundColor: const Color(0xFF0D0718),
+      backgroundColor: const Color(0xFF06090E),
       body: SizedBox.expand(
         child: Stack(
           fit: StackFit.expand,
@@ -384,7 +413,7 @@ class _AuthScreenState extends State<AuthScreen> {
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(20),
                 child: Card(
-                  color: const Color(0xCC17121D),
+                  color: const Color(0xF20D141F),
                   elevation: 12,
                   child: Padding(
                     padding: const EdgeInsets.all(20),
@@ -1632,17 +1661,17 @@ class _HomeScreenState extends State<HomeScreen> {
               width: (MediaQuery.of(ctx).size.width - 42) / 2,
               child: Card(
                 elevation: 0,
-                color: highlight ? const Color(0xFF24202A) : const Color(0xFF1B1B24),
+                color: highlight ? const Color(0xFF131E2E) : const Color(0xFF0D141F),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(18),
-                  side: BorderSide(color: highlight ? const Color(0xFF00D68F).withOpacity(.30) : Colors.white.withOpacity(.06)),
+                  side: BorderSide(color: highlight ? const Color(0xFF10B981).withOpacity(.30) : Colors.white.withOpacity(.06)),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Icon(icon, size: 20, color: highlight ? const Color(0xFF00D68F) : const Color(0xFFFFA21A)),
+                    Icon(icon, size: 20, color: highlight ? const Color(0xFF10B981) : const Color(0xFFF59E0B)),
                     const SizedBox(height: 12),
-                    Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: highlight ? const Color(0xFF00D68F) : Colors.white)),
+                    Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: highlight ? const Color(0xFF10B981) : Colors.white)),
                     const SizedBox(height: 4),
                     Text(label, maxLines: 2, style: const TextStyle(fontSize: 12, color: Colors.white60)),
                   ]),
@@ -1657,19 +1686,19 @@ class _HomeScreenState extends State<HomeScreen> {
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(22),
-                  gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF292333), Color(0xFF1B1B24)]),
-                  border: Border.all(color: const Color(0xFFFFA21A).withOpacity(.22)),
+                  gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF131E2E), Color(0xFF0D141F)]),
+                  border: Border.all(color: const Color(0xFFF59E0B).withOpacity(.22)),
                 ),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const Text('EARNINGS SUMMARY', style: TextStyle(fontSize: 11, letterSpacing: 1.4, color: Colors.white60, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 8),
-                  Text('₹${allTimeCredits}', style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900, color: Color(0xFF00D68F))),
+                  Text('₹${allTimeCredits}', style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900, color: Color(0xFF10B981))),
                   const Text('Total earning • All time', style: TextStyle(color: Colors.white70, fontSize: 13)),
                   const SizedBox(height: 16),
                   Container(height: 1, color: Colors.white12),
                   const SizedBox(height: 13),
                   Row(children: [
-                    const Icon(Icons.calendar_month_rounded, color: Color(0xFFFFA21A), size: 19),
+                    const Icon(Icons.calendar_month_rounded, color: Color(0xFFF59E0B), size: 19),
                     const SizedBox(width: 8),
                     const Expanded(child: Text('This month', style: TextStyle(color: Colors.white70))),
                     Text('₹${thisMonthCredits}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19, color: Colors.white)),
@@ -1677,27 +1706,27 @@ class _HomeScreenState extends State<HomeScreen> {
                 ]),
               ),
               if (financeMonthKeys.isNotEmpty) ...[
-                const Padding(padding: EdgeInsets.fromLTRB(4, 22, 4, 10), child: Text('MONTHLY EARNINGS', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: .8, color: Color(0xFFFFA21A)))),
+                const Padding(padding: EdgeInsets.fromLTRB(4, 22, 4, 10), child: Text('MONTHLY EARNINGS', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: .8, color: Color(0xFFF59E0B)))),
                 SizedBox(height: 94, child: ListView(scrollDirection: Axis.horizontal, children: financeMonthKeys.map((k) => Container(
                   width: 148,
                   margin: const EdgeInsets.only(right: 10),
                   padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(color: const Color(0xFF1B1B24), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white10)),
+                  decoration: BoxDecoration(color: const Color(0xFF0D141F), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white10)),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
                     Text(financeMonthLabel(k), style: const TextStyle(fontSize: 12, color: Colors.white60)),
                     const SizedBox(height: 7),
-                    Text('₹${financeMonthly[k]}', style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF00D68F), fontSize: 20)),
+                    Text('₹${financeMonthly[k]}', style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF10B981), fontSize: 20)),
                   ]),
                 )).toList())),
               ],
-              const Padding(padding: EdgeInsets.fromLTRB(4, 22, 4, 10), child: Text('MATCH FINANCIALS', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: .8, color: Color(0xFFFFA21A)))),
+              const Padding(padding: EdgeInsets.fromLTRB(4, 22, 4, 10), child: Text('MATCH FINANCIALS', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: .8, color: Color(0xFFF59E0B)))),
               Wrap(spacing: 10, runSpacing: 10, children: [
                 metric('Total collection', '₹${collection}', Icons.payments_outlined),
                 metric('Player prizes', '₹${prizes}', Icons.emoji_events_outlined),
                 metric('Match expenses', '₹${expenses}', Icons.receipt_long_outlined),
                 metric('Net profit', '₹${net}', Icons.trending_up_rounded, highlight: true),
               ]),
-              const Padding(padding: EdgeInsets.fromLTRB(4, 22, 4, 10), child: Text('PROFIT DISTRIBUTION', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: .8, color: Color(0xFFFFA21A)))),
+              const Padding(padding: EdgeInsets.fromLTRB(4, 22, 4, 10), child: Text('PROFIT DISTRIBUTION', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: .8, color: Color(0xFFF59E0B)))),
               Row(children: [
                 Expanded(child: metric('Admins pool • 25%', '₹${(net > 0 ? net * .25 : 0).toStringAsFixed(2)}', Icons.groups_2_outlined)),
                 const SizedBox(width: 10),
@@ -1807,9 +1836,9 @@ class _HomeScreenState extends State<HomeScreen> {
             Container(
               width: double.infinity,
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-              color: const Color(0xFF11151D),
+              color: const Color(0xFF0D141F),
               child: Row(children: [
-                const Icon(Icons.verified_outlined, size: 15, color: Color(0xFF00D68F)),
+                const Icon(Icons.verified_outlined, size: 15, color: Color(0xFF10B981)),
                 const SizedBox(width: 7),
                 Expanded(child: Text(
                   lastFinanceRefresh == null
@@ -3966,7 +3995,7 @@ class _HomeScreenState extends State<HomeScreen> {
     // Keep Wallet in its original second-tab position for players and Co-Admins.
     // Super Admin gets the Finance dashboard in that same second-tab position.
     final navPages = isAdmin
-        ? [pages[0], pages[1], pages[2], pages[4], pages[5], pages[3]]
+        ? [pages[0], pages[1], pages[2], pages[3], pages[4], pages[5]]
         : [pages[0], pages[1], pages[2], pages[3]];
     return Scaffold(
       appBar: AppBar(
