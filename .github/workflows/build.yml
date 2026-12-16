@@ -214,7 +214,7 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             echo "Release build attempt $attempt/3"
-            if flutter build apk --release --no-daemon --max-workers=2; then
+            if flutter build apk --release; then
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then
