@@ -4340,7 +4340,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-}
 
 
   Widget _walletMetric(String title, String value, IconData icon, Color color) {
