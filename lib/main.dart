@@ -1432,7 +1432,7 @@ class _HomeScreenState extends State<HomeScreen> {
       Container(padding:const EdgeInsets.all(18),decoration:BoxDecoration(color:kSurface,borderRadius:BorderRadius.circular(18),border:Border.all(color:kBorder)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Row(children:[const Expanded(child:Text('AVAILABLE CASH BALANCE',style:TextStyle(color:kMuted,fontSize:10,fontWeight:FontWeight.w900,letterSpacing:.8))),Container(padding:const EdgeInsets.symmetric(horizontal:9,vertical:6),decoration:BoxDecoration(color:kSurfaceRaised,borderRadius:BorderRadius.circular(20),border:Border.all(color:kGold.withOpacity(.4))),child:const Text('1,000 Coins = ₹10',style:TextStyle(color:kGold,fontSize:9,fontWeight:FontWeight.w900)))]),
         const SizedBox(height:10),Text('₹$_wallet',style:const TextStyle(color:Colors.white,fontSize:36,fontWeight:FontWeight.w900)),const SizedBox(height:4),Text('$_coins Coins available',style:const TextStyle(color:kGold,fontSize:10,fontWeight:FontWeight.w800)),const SizedBox(height:16),
-        Row(children:[Expanded(child:ElevatedButton.icon(onPressed:_deposit,icon:const Icon(Icons.qr_code_2_rounded,size:16),label:const Text('+ ADD CASH (UPI QR)',textAlign:TextAlign.center),style:ElevatedButton.styleFrom(backgroundColor:kEmerald,foregroundColor:const Color(0xFF03150E),padding:const EdgeInsets.symmetric(horizontal:6,vertical:13)))),const SizedBox(width:8),Expanded(child:OutlinedButton.icon(onPressed:_showRedeemChooser,icon:const Icon(Icons.redeem_rounded,size:16),label:const Text('REDEEM CENTER',textAlign:TextAlign.center),style:OutlinedButton.styleFrom(foregroundColor:kEmerald,side:const BorderSide(color:kEmerald),padding:const EdgeInsets.symmetric(horizontal:6,vertical:13))))]),
+        SizedBox(width:double.infinity,child:ElevatedButton.icon(onPressed:_deposit,icon:const Icon(Icons.qr_code_2_rounded,size:16),label:const Text('+ ADD CASH (UPI QR)',textAlign:TextAlign.center),style:ElevatedButton.styleFrom(backgroundColor:kEmerald,foregroundColor:const Color(0xFF03150E),padding:const EdgeInsets.symmetric(horizontal:8,vertical:14)))),
         const SizedBox(height:10),SizedBox(width:double.infinity,child:ElevatedButton.icon(onPressed:_requestCoinConversion,icon:const Icon(Icons.currency_exchange_rounded),label:const Text('CONVERT 1,000 COINS → ₹10.00 CASH'),style:ElevatedButton.styleFrom(backgroundColor:kGold,foregroundColor:const Color(0xFF1A1202),padding:const EdgeInsets.symmetric(vertical:14)))),
       ])),
       const SizedBox(height:12),
@@ -1513,11 +1513,118 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _requestUcRedeem() async {
-    await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
-      title: const Text('BGMI UC Redeem'),
-      content: const Text('Confirmed packs currently available:\n\n12 UC + 1 Bonus • ₹15\n24,000 UC + 8,400 Bonus • ₹30,000\n\nBaaki 9 packs ki exact UC, bonus aur price list confirm hone ke baad hi add karunga. Galat UC/price par request ya payment create nahi hogi.'),
-      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
-    ));
+    const packs = <Map<String, int>>[
+      {'price': 15, 'uc': 12, 'bonus': 1},
+      {'price': 30, 'uc': 24, 'bonus': 2},
+      {'price': 75, 'uc': 60, 'bonus': 6},
+      {'price': 380, 'uc': 300, 'bonus': 60},
+      {'price': 750, 'uc': 600, 'bonus': 120},
+      {'price': 1900, 'uc': 1500, 'bonus': 450},
+      {'price': 3800, 'uc': 3000, 'bonus': 1050},
+      {'price': 7500, 'uc': 6000, 'bonus': 2400},
+      {'price': 16300, 'uc': 13040, 'bonus': 5140},
+    ];
+    var selectedIndex = 0;
+    final uid = TextEditingController();
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final pack = packs[selectedIndex];
+          return AlertDialog(
+            backgroundColor: kSurface,
+            title: const Text('BGMI UC Redeem'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Select your UC pack', style: TextStyle(color: kMuted, fontSize: 11)),
+                  const SizedBox(height: 10),
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: packs.length,
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      mainAxisSpacing: 8,
+                      crossAxisSpacing: 8,
+                      childAspectRatio: 0.92,
+                    ),
+                    itemBuilder: (context, index) {
+                      final item = packs[index];
+                      final selected = selectedIndex == index;
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => setDialogState(() => selectedIndex = index),
+                        child: Container(
+                          padding: const EdgeInsets.all(7),
+                          decoration: BoxDecoration(
+                            color: selected ? kEmerald.withOpacity(.15) : kSurfaceRaised,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: selected ? kEmerald : kBorder, width: selected ? 1.6 : 1),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text('₹${item['price']}', style: TextStyle(color: selected ? kEmerald : Colors.white, fontSize: 13, fontWeight: FontWeight.w900)),
+                              const SizedBox(height: 4),
+                              Text('${item['uc']} UC', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800)),
+                              Text('+ ${item['bonus']} Bonus', textAlign: TextAlign.center, style: const TextStyle(color: kGold, fontSize: 8, fontWeight: FontWeight.w800)),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 14),
+                  Text('Selected: ${pack['uc']} UC + ${pack['bonus']} Bonus UC • ₹${pack['price']}',
+                    style: const TextStyle(color: kEmerald, fontSize: 11, fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: uid,
+                    keyboardType: TextInputType.number,
+                    maxLength: 15,
+                    decoration: const InputDecoration(
+                      labelText: 'BGMI UID (6–15 digits)',
+                      counterText: '',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+              ElevatedButton(
+                onPressed: () async {
+                  final playerUid = uid.text.trim();
+                  if (!RegExp(r'^[0-9]{6,15}$').hasMatch(playerUid)) {
+                    _msg('Valid 6–15 digit BGMI UID enter karein.');
+                    return;
+                  }
+                  final selectedPack = packs[selectedIndex];
+                  Navigator.pop(ctx);
+                  await _saveRedeemRequest(
+                    type: 'BGMI_UC',
+                    details: {
+                      'amount': selectedPack['price'],
+                      'uc': selectedPack['uc'],
+                      'bonusUc': selectedPack['bonus'],
+                      'bgmiUid': playerUid,
+                      'pack': '${selectedPack['uc']} UC + ${selectedPack['bonus']} Bonus UC • ₹${selectedPack['price']}',
+                    },
+                  );
+                },
+                child: const Text('SUBMIT REDEEM REQUEST'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    uid.dispose();
   }
 
 
@@ -3878,7 +3985,7 @@ class _HomeScreenState extends State<HomeScreen> {
       return true;
     }).toList();
     final pages = [
-      Column(children: [
+      SingleChildScrollView(physics: const ClampingScrollPhysics(), child: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 2),
           child: Row(children: [
@@ -3899,7 +4006,9 @@ class _HomeScreenState extends State<HomeScreen> {
           for (final f in ['All Lobbies','Squad','Duo','TDM 5% fee','Free Scrims'])
             Padding(padding: const EdgeInsets.only(right: 7), child: ChoiceChip(label: Text(f, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800)), selected: _matchFilter == f, onSelected: (_) => setState(() => _matchFilter = f), selectedColor: kEmerald.withOpacity(.22), backgroundColor: kSurface, showCheckmark: false)),
         ])),
-        Expanded(child: ListView.builder(
+        ListView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
         itemCount: filteredMatches.length + leadingItems,
         itemBuilder: (_, i) {
@@ -4024,7 +4133,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ])),
           );
         },
-        )),
+        ),
         if (showAutoAd)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
@@ -4037,7 +4146,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
-      ]),
+      ])),
       const PlayerEarnPage(),
       _walletPage(),
       ListView(padding: const EdgeInsets.fromLTRB(14, 14, 14, 24), children: [
