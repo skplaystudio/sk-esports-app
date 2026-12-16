@@ -1474,6 +1474,22 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(height: 10),
         Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: kSurface, borderRadius: BorderRadius.circular(14), border: Border.all(color: kBorder)), child: Row(children: [const Icon(Icons.monetization_on, color: kGold, size: 25), const SizedBox(width: 9), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('$_coins COINS', style: const TextStyle(color: kGold, fontWeight: FontWeight.w900, fontSize: 15)), const Text('1,000 Coins = ₹10', style: TextStyle(color: kMuted, fontSize: 10))])), const Text('REDEEM', style: TextStyle(color: kEmerald, fontSize: 10, fontWeight: FontWeight.w900))])),
         const SizedBox(height: 11),
+        Container(
+          padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: kSurface, borderRadius: BorderRadius.circular(15), border: Border.all(color: kBorder)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('3-IN-1 REDEEM CENTER', style: TextStyle(color: kGold, fontSize: 13, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 3), const Text('Request processing within 12 hours • verification required', style: TextStyle(color: kMuted, fontSize: 9)),
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(child: OutlinedButton(onPressed: _requestUpiRedeem, child: const Text('UPI CASH\nMin ₹50'))),
+              const SizedBox(width: 6),
+              Expanded(child: OutlinedButton(onPressed: _requestGiftRedeem, child: const Text('GOOGLE PLAY\n₹10–₹500'))),
+              const SizedBox(width: 6),
+              Expanded(child: OutlinedButton(onPressed: _requestUcRedeem, child: const Text('BGMI UC\n11 PACKS'))),
+            ]),
+          ]),
+        ),
+        const SizedBox(height: 10),
         Row(children: [
           Expanded(child: ElevatedButton(onPressed: _deposit, style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)), child: const Text('Add Money', style: TextStyle(color: Colors.black)))),
           const SizedBox(width: 8),
@@ -1498,10 +1514,61 @@ class _HomeScreenState extends State<HomeScreen> {
           SizedBox(height: 64, child: ListView(scrollDirection: Axis.horizontal, children: monthKeys.map((k)=>Container(width: 126, margin: const EdgeInsets.only(right: 8), child: Card(child: Padding(padding: const EdgeInsets.all(10), child: Column(mainAxisAlignment: MainAxisAlignment.center,crossAxisAlignment: CrossAxisAlignment.start,children:[Text(monthLabel(k),style: const TextStyle(fontSize: 12,color: Colors.grey)),const SizedBox(height: 4),Text('₹${monthly[k]}',style: const TextStyle(fontWeight: FontWeight.bold,color: Color(0xFF10B981),fontSize: 17))]))))).toList())),
         ],
         const Align(alignment: Alignment.centerLeft, child: Padding(padding: EdgeInsets.only(top: 12,bottom: 6), child: Text('TRANSACTION HISTORY', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF59E0B))))),
-        Expanded(child: _txns.isEmpty ? const Center(child: Text('Abhi koi wallet transaction nahi hai.')) : ListView.builder(itemCount: _txns.length,itemBuilder: (_,i)=>ListTile(leading: const Icon(Icons.receipt_long,color: Color(0xFFF59E0B)),title: Text('${_txns[i]['title'] ?? 'Wallet Transaction'}'),subtitle: Text('${_txns[i]['sub'] ?? ''} • ${_txns[i]['status'] ?? ''}\\n${_formatHistoryDateTime(_txns[i])}'),trailing: Text('₹${_txns[i]['amt'] ?? 0}')))),
+        Expanded(child: _txns.isEmpty ? const Center(child: Text('Abhi koi wallet transaction nahi hai.')) : ListView.builder(itemCount: _txns.length,itemBuilder: (_,i)=>ListTile(leading: const Icon(Icons.receipt_long,color: Color(0xFFF59E0B)),title: Text('${_txns[i]['title'] ?? 'Wallet Transaction'}'),subtitle: Text('${_txns[i]['sub'] ?? ''} • ${_txns[i]['status'] ?? ''}\n${_formatHistoryDateTime(_txns[i])}'),trailing: Text('₹${_txns[i]['amt'] ?? 0}')))),
       ]),
     );
   }
+
+  Future<void> _saveRedeemRequest({required String type, required Map<String, dynamic> details}) async {
+    final request = {'type': type, ...details, 'status': 'PENDING', 'createdAt': DateTime.now().millisecondsSinceEpoch, 'uid': widget.uid, 'email': widget.email};
+    try {
+      final response = await http.post(Uri.parse('$kDbUrl/redeem_requests/' + widget.uid + '.json?auth=' + widget.token), body: jsonEncode(request)).timeout(const Duration(seconds: 15));
+      if (response.statusCode < 200 || response.statusCode >= 300) { _msg('Redeem request save nahi hua (HTTP ' + response.statusCode.toString() + '). Wallet balance change nahi hua.'); return; }
+      _msg('Redeem request pending verification mein submit ho gayi.');
+    } catch (e) { _msg('Request submit nahi hui: $e'); }
+  }
+
+  Future<void> _requestUpiRedeem() async {
+    final amount = TextEditingController(); final upi = TextEditingController();
+    await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('UPI Cash Redeem'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('Minimum ₹50 • Any amount above ₹50', style: TextStyle(color: kMuted, fontSize: 11)),
+        TextField(controller: amount, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Amount ₹')),
+        TextField(controller: upi, decoration: const InputDecoration(labelText: 'UPI ID')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        ElevatedButton(onPressed: () async {
+          final value = int.tryParse(amount.text.trim()) ?? 0;
+          if (value < 50 || !upi.text.contains('@')) { _msg('₹50 minimum aur valid UPI ID enter karein.'); return; }
+          Navigator.pop(ctx); await _saveRedeemRequest(type: 'UPI_CASH', details: {'amount': value, 'upiId': upi.text.trim()});
+        }, child: const Text('Submit Request')),
+      ],
+    ));
+    amount.dispose(); upi.dispose();
+  }
+
+  Future<void> _requestGiftRedeem() async {
+    const packs = [10, 20, 50, 100, 200, 500]; var selected = 10;
+    await showDialog<void>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, setDialogState) => AlertDialog(
+      title: const Text('Google Play Gift Code'),
+      content: Wrap(spacing: 8, runSpacing: 8, children: packs.map((v) => ChoiceChip(label: Text('₹$v'), selected: selected == v, onSelected: (_) => setDialogState(() => selected = v))).toList()),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        ElevatedButton(onPressed: () async { Navigator.pop(ctx); await _saveRedeemRequest(type: 'GOOGLE_PLAY_CODE', details: {'amount': selected}); }, child: const Text('Request Code')),
+      ],
+    )));
+  }
+
+  Future<void> _requestUcRedeem() async {
+    await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('BGMI UC Redeem'),
+      content: const Text('Confirmed packs currently available:\n\n12 UC + 1 Bonus • ₹15\n24,000 UC + 8,400 Bonus • ₹30,000\n\nBaaki 9 packs ki exact UC, bonus aur price list confirm hone ke baad hi add karunga. Galat UC/price par request ya payment create nahi hogi.'),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+    ));
+  }
+
 
   Widget _walletMetric(String title, String value, IconData icon, Color color) {
     return Card(child: Padding(padding: const EdgeInsets.all(10), child: Row(children: [
@@ -3904,190 +3971,106 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             );
           }
-          final m = filteredMatches[i - leadingItems],
-              joined = m['isJoined'] == true,
-              isFull = _matchPlayerCount(m) >= _num(m['slots']),
-              closed = _matchClosed(m),
-              roomReady = _roomAvailable(m);
+          final m = filteredMatches[i - leadingItems];
+          final joined = m['isJoined'] == true;
+          final isFull = _matchPlayerCount(m) >= _num(m['slots']);
+          final closed = _matchClosed(m);
+          final mode = (m['mode'] ?? 'SOLO').toString().toUpperCase();
+          final tdm = mode.contains('TDM');
+          final slots = _num(m['slots']);
+          final count = _matchPlayerCount(m);
+          final progress = slots <= 0 ? 0.0 : (count / slots).clamp(0.0, 1.0).toDouble();
+          final prize = tdm ? _num(m['win']) : _num(m['prizePool'] ?? m['win']);
+          final secondStat = tdm ? '5% App Fee' : '₹' + _num(m['kill']).toString() + ' / Kill';
+          final feeLabel = _num(m['fee']) <= 0 ? 'FREE' : '₹' + _num(m['fee']).toString();
+          final roster = <Map<String, dynamic>>[];
+          final raw = m['players'];
+          if (raw is Map) {
+            var n = 0;
+            for (final entry in raw.entries) {
+              n++;
+              final p = entry.value is Map ? Map<String, dynamic>.from(entry.value as Map) : <String, dynamic>{};
+              roster.add({'slot': _num(p['slotNumber']) > 0 ? _num(p['slotNumber']) : n, 'ign': p['ign'] ?? 'Player', 'members': p['members'] is List ? p['members'] as List : <dynamic>[]});
+            }
+          } else if (raw is List) {
+            for (var n = 0; n < raw.length; n++) {
+              final p = raw[n] is Map ? Map<String, dynamic>.from(raw[n]) : <String, dynamic>{};
+              roster.add({'slot': _num(p['slotNumber']) > 0 ? _num(p['slotNumber']) : n + 1, 'ign': p['ign'] ?? 'Player', 'members': p['members'] is List ? p['members'] as List : <dynamic>[]});
+            }
+          }
+          roster.sort((x, y) => _num(x['slot']).compareTo(_num(y['slot'])));
+          Widget stat(String label, String value, Color color) => Expanded(child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 10),
+            decoration: BoxDecoration(color: kAppBg, borderRadius: BorderRadius.circular(9)),
+            child: Column(children: [
+              Text(label, textAlign: TextAlign.center, style: const TextStyle(color: kMuted, fontSize: 8, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 5),
+              Text(value, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w900)),
+            ]),
+          ));
           return Card(
-            margin: const EdgeInsets.only(bottom: 12),
-            elevation: 0,
-            color: kSurface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(17),
-              side: BorderSide(color: joined ? kEmerald.withOpacity(.45) : kBorder),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  Container(width: 38, height: 38,
-                    decoration: BoxDecoration(color: kEmerald.withOpacity(.12), borderRadius: BorderRadius.circular(11)),
-                    child: const Icon(Icons.sports_esports, color: kEmerald, size: 20)),
-                  const SizedBox(width: 9),
-                  Expanded(child: Text('${m['title']}',
-                    maxLines: 2, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15))),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: (joined ? kEmerald : (closed || isFull ? Colors.redAccent : kGold)).withOpacity(.12),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(joined ? 'JOINED' : (closed ? 'CLOSED' : (isFull ? 'FULL' : 'OPEN')),
-                      style: TextStyle(color: joined ? kEmerald : (closed || isFull ? Colors.redAccent : kGold), fontSize: 9, fontWeight: FontWeight.w900)),
-                  ),
-                  if (_can('matches_manage'))
-                    IconButton(
-                      icon: const Icon(Icons.delete, color: Colors.redAccent),
-                      onPressed: () async {
-                        await http.delete(Uri.parse('$kDbUrl/matches/${m['id']}.json?auth=${widget.token}'));
-                        _sync();
-                      },
-                    ),
-                ]),
-                const SizedBox(height: 10),
-                Wrap(spacing: 6, runSpacing: 6, children: [
-                  _matchInfoChip(Icons.map_outlined, '${m['map']}'),
-                  _matchInfoChip(Icons.groups_outlined, '${m['mode']}'),
-                  _matchInfoChip(Icons.currency_rupee, 'Entry ₹${m['fee']}'),
-                  _matchInfoChip(Icons.emoji_events_outlined, 'Win ₹${m['win']}'),
-                ]),
-                const SizedBox(height: 9),
-                Row(children: [
-                  const Icon(Icons.schedule, size: 14, color: kMuted),
-                  const SizedBox(width: 5),
-                  Expanded(child: Text(_smartMatchTime(m), style: const TextStyle(color: kMuted, fontSize: 10))),
-                  Text('Kill ₹${m['kill']}', style: const TextStyle(color: kGold, fontSize: 10, fontWeight: FontWeight.w800)),
-                ]),
-                if (_isMatchCompleted(m)) ...[
-                  const SizedBox(height: 5),
-                  Row(children: [
-                    Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3), decoration: BoxDecoration(color: const Color(0xFF10B981).withOpacity(.16), borderRadius: BorderRadius.circular(8)), child: const Text('COMPLETED', style: TextStyle(color: Color(0xFF10B981), fontSize: 10, fontWeight: FontWeight.bold))),
-                    const SizedBox(width: 8),
-                    Text('${_matchPlayerCount(m)}/${_num(m['slots'])} Players', style: const TextStyle(color: Colors.grey, fontSize: 11)),
-                  ]),
-                ],
-                Container(
-                  margin: const EdgeInsets.only(top: 9, bottom: 5),
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(color: kAppBg, borderRadius: BorderRadius.circular(10)),
-                  child: Column(children: [
-                    Row(children: [
-                      const Icon(Icons.people_alt_outlined, size: 14, color: kMuted),
-                      const SizedBox(width: 6),
-                      Expanded(child: Text('${_matchPlayerCount(m)} / ${m['slots']} PLAYERS JOINED',
-                        style: const TextStyle(color: kMuted, fontSize: 9, fontWeight: FontWeight.w900))),
-                      Text(m['hold'] == true ? 'ON HOLD' : (roomReady ? 'ROOM READY' : 'ROOM BEFORE MATCH'),
-                        style: const TextStyle(color: kEmerald, fontSize: 8, fontWeight: FontWeight.w900)),
-                    ]),
-                    const SizedBox(height: 7),
-                    ClipRRect(borderRadius: BorderRadius.circular(12), child: LinearProgressIndicator(
-                      minHeight: 6,
-                      value: _num(m['slots']) <= 0 ? 0.0 : (_matchPlayerCount(m) / _num(m['slots'])).clamp(0.0, 1.0).toDouble(),
-                      backgroundColor: kSurfaceRaised,
-                      valueColor: const AlwaysStoppedAnimation<Color>(kEmerald),
-                    )),
-                  ]),
-                ),
-                Text('Registration: ${_isMatchCompleted(m) ? 'COMPLETED' : (closed ? 'CLOSED' : 'OPEN')}',
-                  style: const TextStyle(fontSize: 9, color: kMuted, fontWeight: FontWeight.w800)),
-                if (joined || isAdmin) ...[
-                  const SizedBox(height: 8),
-                  if (isSuperAdmin) ...[
-                  Wrap(
-                    spacing: 7,
-                    runSpacing: 7,
-                    children: [
-                      OutlinedButton(
-                        onPressed: () => _showPlayers(m),
-                        style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7), minimumSize: Size.zero),
-                        child: const Text('Players', style: TextStyle(color: Color(0xFFF59E0B), fontSize: 12)),
-                      ),
-                      if (_can('matches_manage')) OutlinedButton.icon(
-                        onPressed: () => _editRoom(m),
-                        icon: const Icon(Icons.vpn_key, size: 14),
-                        label: const Text('Room ID / Pass', style: TextStyle(fontSize: 11)),
-                      ),
-                      if (_can('matches_manage')) OutlinedButton.icon(
-                        onPressed: () => _editMatchTiming(m),
-                        icon: const Icon(Icons.edit_calendar, size: 14),
-                        label: const Text('Edit Start Time', style: TextStyle(fontSize: 11)),
-                      ),
-                      if (_can('matches_manage')) OutlinedButton.icon(
-                        onPressed: () => _toggleMatchHold(m),
-                        icon: Icon(m['hold'] == true ? Icons.play_arrow : Icons.pause, size: 14),
-                        label: Text(m['hold'] == true ? 'Resume Match' : 'Hold Match', style: const TextStyle(fontSize: 11)),
-                      ),
-                      if (_can('voting_manage')) OutlinedButton.icon(
-                        onPressed: () => _configureMatchVotingAdmins(m),
-                        icon: const Icon(Icons.how_to_vote, size: 14),
-                        label: Text(m['adminSelectionEnabled'] == true ? 'Edit Voting Admins' : 'Set Voting Admins', style: const TextStyle(fontSize: 11)),
-                      ),
-                      if (_can('voting_view') || _can('matches_view'))
-                        OutlinedButton(onPressed: () => _showAdminSelectionLeaderboard(m), child: const Text('Admin Picks', style: TextStyle(fontSize: 11))),
-                      if (_can('matches_manage') && !_isMatchCompleted(m))
-                        OutlinedButton(
-                          onPressed: () => _markMatchCompleted(m),
-                          style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFF10B981)),
-                          child: const Text('Complete', style: TextStyle(fontSize: 11)),
-                        ),
-                      OutlinedButton.icon(
-                        onPressed: () => _showMatchHisaab(m),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF10B981),
-                          side: const BorderSide(color: Color(0xFF10B981)),
-                        ),
-                        icon: const Icon(Icons.account_balance_wallet, size: 14),
-                        label: const Text('₹ Hisaab', style: TextStyle(fontSize: 11)),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  ],
-                ],
-                if (joined)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: () => _showRoomAfterAd(m),
-                          icon: const Icon(Icons.vpn_key, size: 16),
-                          label: const Text(
-                            'VIEW ROOM ID & PASS',
-                            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: kEmerald,
-                            side: const BorderSide(color: kEmerald),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Text('${_matchPlayerCount(m)}/${m['slots']} Joined', style: const TextStyle(color: Colors.grey, fontSize: 11)),
-                    const SizedBox(width: 8),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: joined ? const Color(0xFF10B981) : const Color(0xFFF59E0B),
-                      ),
-                      onPressed: (joined || isFull || closed || isSuperAdmin) ? null : () => _startJoinAd(m),
-                      child: Text(
-                        joined ? 'JOINED ✓${_slotNumberFor(m, widget.uid) > 0 ? '  •  SLOT #${_slotNumberFor(m, widget.uid)}' : ''}' : (closed ? 'CLOSED' : (isFull ? 'FULL' : (isSuperAdmin ? 'SUPER ADMIN' : 'Join ₹${m['fee']}'))),
-                        style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ],
-                ),
-
+            margin: const EdgeInsets.only(bottom: 12), elevation: 0, color: kSurface,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17), side: BorderSide(color: joined ? kEmerald.withOpacity(.45) : kBorder)),
+            child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Container(width: 36, height: 36, decoration: BoxDecoration(color: kEmerald.withOpacity(.12), borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.sports_esports, color: kEmerald, size: 19)),
+                const SizedBox(width: 9),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(m['title']?.toString() ?? 'BGMI Lobby', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+                  const SizedBox(height: 3),
+                  Text((m['map'] ?? 'BGMI').toString() + ' • ' + mode, style: const TextStyle(color: kMuted, fontSize: 9, fontWeight: FontWeight.w700)),
+                ])),
+                Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6), decoration: BoxDecoration(color: (joined ? kEmerald : (closed || isFull ? Colors.redAccent : kGold)).withOpacity(.13), borderRadius: BorderRadius.circular(18)),
+                  child: Text(joined ? 'JOINED' : (closed ? 'CLOSED' : (isFull ? 'FULL' : 'OPEN')), style: TextStyle(color: joined ? kEmerald : (closed || isFull ? Colors.redAccent : kGold), fontSize: 9, fontWeight: FontWeight.w900))),
               ]),
-            ),
+              const SizedBox(height: 9),
+              Row(children: [
+                const Icon(Icons.schedule, size: 14, color: kMuted), const SizedBox(width: 5),
+                Expanded(child: Text(_smartMatchTime(m), style: const TextStyle(color: kMuted, fontSize: 10))),
+                if (_isMatchCompleted(m)) const Text('COMPLETED', style: TextStyle(color: kEmerald, fontSize: 9, fontWeight: FontWeight.w900)),
+              ]),
+              const SizedBox(height: 10),
+              Row(children: [
+                stat(tdm ? 'WINNER PAYOUT' : 'PRIZE POOL', '₹' + prize.toString(), kGold),
+                const SizedBox(width: 6), stat(tdm ? 'APP FEE' : 'PER KILL', secondStat, kEmerald),
+                const SizedBox(width: 6), stat('ENTRY FEE', feeLabel, feeLabel == 'FREE' ? kEmerald : Colors.white),
+              ]),
+              Container(margin: const EdgeInsets.only(top: 10), padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: kAppBg, borderRadius: BorderRadius.circular(11)),
+                child: Column(children: [
+                  Row(children: [
+                    const Expanded(child: Text('SLOT PROGRESS', style: TextStyle(color: kMuted, fontSize: 9, fontWeight: FontWeight.w900))),
+                    Text(count.toString() + '/' + slots.toString() + ' Slots • ' + (progress * 100).round().toString() + '% Full', style: const TextStyle(color: kEmerald, fontSize: 10, fontWeight: FontWeight.w900)),
+                  ]),
+                  const SizedBox(height: 7),
+                  ClipRRect(borderRadius: BorderRadius.circular(12), child: LinearProgressIndicator(minHeight: 7, value: progress, backgroundColor: kSurfaceRaised, valueColor: const AlwaysStoppedAnimation<Color>(kEmerald))),
+                ]),
+              ),
+              const SizedBox(height: 10),
+              Row(children: [
+                const Icon(Icons.groups_rounded, color: kGold, size: 15), const SizedBox(width: 6),
+                const Expanded(child: Text('FULL-SLOT TEAM ROSTER', style: TextStyle(color: kGold, fontSize: 9, fontWeight: FontWeight.w900))),
+                Text(roster.length.toString() + ' Teams', style: const TextStyle(color: kMuted, fontSize: 9)),
+              ]),
+              const SizedBox(height: 6),
+              if (roster.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 7), child: Text('Slots abhi open hain — join karne wale players yahan dikhenge.', style: TextStyle(color: kMuted, fontSize: 10)))
+              else ...roster.map((row) {
+                final members = row['members'] as List;
+                final names = members.whereType<Map>().map((x) => (x['ign'] ?? 'Player').toString()).toList();
+                return Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Row(children: [
+                  Container(width: 25, height: 23, alignment: Alignment.center, decoration: BoxDecoration(color: kSurfaceRaised, borderRadius: BorderRadius.circular(6)),
+                    child: Text('#' + row['slot'].toString(), style: const TextStyle(color: kGold, fontSize: 9, fontWeight: FontWeight.w900))),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(names.isEmpty ? row['ign'].toString() : names.join(' • '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700))),
+                  if (members.isNotEmpty) Text(members.length.toString() + ' players', style: const TextStyle(color: kMuted, fontSize: 8)),
+                ]));
+              }),
+              const SizedBox(height: 10),
+              if (joined) SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: () => _showRoomAfterAd(m), icon: const Icon(Icons.vpn_key, size: 16),
+                label: const Text('VIEW ROOM ID & PASS', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11)), style: OutlinedButton.styleFrom(foregroundColor: kEmerald, side: const BorderSide(color: kEmerald)))),
+              if (!joined) SizedBox(width: double.infinity, child: ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: kGold, foregroundColor: kAppBg),
+                onPressed: (isFull || closed || isSuperAdmin) ? null : () => _startJoinAd(m),
+                child: Text(closed ? 'CLOSED' : (isFull ? 'FULL' : 'JOIN LOBBY • ' + feeLabel), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 11)))),
+            ])),
           );
         },
         )),
@@ -4261,7 +4244,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     ]),
 ]; 
-    final navPages = isAdmin ? [pages[0], pages[1], pages[2], pages[3], pages[5]] : [pages[0], pages[1], pages[2], pages[3]];
+    final navPages = [pages[0], pages[1], pages[2], pages[3]];
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: 64, backgroundColor: kSurface, titleSpacing: 14,
@@ -4295,7 +4278,6 @@ class _HomeScreenState extends State<HomeScreen> {
           const BottomNavigationBarItem(icon: Icon(Icons.bolt_rounded), label: 'Earn'),
           const BottomNavigationBarItem(icon: Icon(Icons.account_balance_wallet_rounded), label: 'Wallet'),
           const BottomNavigationBarItem(icon: Icon(Icons.person_rounded), label: 'Profile'),
-          if (isAdmin) const BottomNavigationBarItem(icon: Icon(Icons.admin_panel_settings_rounded), label: 'Admin'),
         ],
       ),
     );
