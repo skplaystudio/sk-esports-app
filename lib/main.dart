@@ -1308,6 +1308,51 @@ class _HomeScreenState extends State<HomeScreen> {
 
 
 
+  Future<void> _editPlayerProfile() async {
+    final ignC = TextEditingController(text: _ign);
+    final idC = TextEditingController(text: _bgmiId == 'Not Set' ? '' : _bgmiId);
+    final levelC = TextEditingController(text: '30');
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit Profile & BGMI ID'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: ignC, maxLength: 24, decoration: const InputDecoration(labelText: 'In-game name')),
+          const SizedBox(height: 8),
+          TextField(controller: idC, keyboardType: TextInputType.number, maxLength: 11, decoration: const InputDecoration(labelText: '11-digit BGMI UID')),
+          const SizedBox(height: 8),
+          TextField(controller: levelC, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'BGMI Level (minimum 30)')),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(onPressed: () async {
+            final ign = ignC.text.trim();
+            final bgmiId = idC.text.trim();
+            final level = int.tryParse(levelC.text.trim()) ?? 0;
+            if (ign.isEmpty || !RegExp(r'^\d{11}$').hasMatch(bgmiId) || level < 30) {
+              _msg('IGN, valid 11-digit BGMI UID aur Level 30+ zaroori hai.');
+              return;
+            }
+            final response = await http.patch(
+              Uri.parse('$kDbUrl/users/' + widget.uid + '.json?auth=' + widget.token),
+              body: jsonEncode({'ign': ign, 'bgmiId': bgmiId, 'bgmiLevel': level}),
+            );
+            if (response.statusCode < 200 || response.statusCode >= 300) {
+              _msg('Profile save nahi hua (HTTP ' + response.statusCode.toString() + ').');
+              return;
+            }
+            if (mounted) setState(() { _ign = ign; _bgmiId = bgmiId; });
+            if (ctx.mounted) Navigator.pop(ctx);
+            _msg('Profile updated.');
+          }, child: const Text('Save Profile')),
+        ],
+      ),
+    );
+    ignC.dispose();
+    idC.dispose();
+    levelC.dispose();
+  }
+
   Widget _profileInfoRow(IconData icon, String label, String value) {
     return Row(children: [
       Icon(icon, color: kMuted, size: 16), const SizedBox(width: 8),
@@ -1685,16 +1730,6 @@ class _HomeScreenState extends State<HomeScreen> {
           body: StatefulBuilder(
             builder: (ctx, setD) {
               refreshFinance = setD;
-              if (loading && !hasLoaded) return Center(child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.account_balance_wallet_outlined, size: 42, color: Color(0xFFF59E0B)),
-                  const SizedBox(height: 12),
-                  const Text('Finance data load ho raha hai. Upar Refresh dabakar dobara try karein.', textAlign: TextAlign.center),
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(onPressed: reloadFinance, icon: const Icon(Icons.refresh), label: const Text('Refresh Finance')),
-                ]),
-              ));
               if (loadError != null && accounts.isEmpty) {
                 return Center(child: Padding(
                   padding: const EdgeInsets.all(24),
@@ -3813,9 +3848,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final showPromo = _promoEnabled && _promoImageUrl.isNotEmpty;
     final showAutoAd = _autoBannerAdEnabled && _adsterraBannerCode.trim().isNotEmpty;
     final showBanner = showPromo;
-    // Restore Super Admin dashboard shortcuts above Matches; Co-Admin tools stay in Admin tab.
-    final showSuperAdminShortcuts = isSuperAdmin;
-    final leadingItems = (showBanner ? 1 : 0) + (showSuperAdminShortcuts ? 1 : 0);
+    // All admin actions are isolated in the role-gated Admin tab.
+    final leadingItems = showBanner ? 1 : 0;
     final filteredMatches = _matches.where((dynamic item) {
       if (item is! Map || _matchFilter == 'All Lobbies') return true;
       final mode = (item['mode'] ?? '').toString().toUpperCase();
@@ -3827,47 +3861,6 @@ class _HomeScreenState extends State<HomeScreen> {
     }).toList();
     final pages = [
       Column(children: [
-        Container(
-          margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-              colors: [Color(0xFF12352B), Color(0xFF0D141F), Color(0xFF101B2A)]),
-            borderRadius: BorderRadius.circular(19),
-            border: Border.all(color: kEmerald.withOpacity(.28)),
-          ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('SK ESPORTS', style: TextStyle(color: kEmerald, fontSize: 17, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
-                const SizedBox(height: 5),
-                Text(_ign, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 3),
-                Text('BGMI ID  •  $_bgmiId  •  LEVEL 30+', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: kMuted)),
-                const SizedBox(height: 5),
-                Text('$_coins COINS', style: const TextStyle(color: kGold, fontSize: 11, fontWeight: FontWeight.w900)),
-              ])),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                decoration: BoxDecoration(color: kGold.withOpacity(.12), borderRadius: BorderRadius.circular(12), border: Border.all(color: kGold.withOpacity(.3))),
-                child: Column(children: [
-                  const Icon(Icons.account_balance_wallet_outlined, color: kGold, size: 17),
-                  const SizedBox(height: 3),
-                  Text('₹$_wallet', style: const TextStyle(color: kGold, fontWeight: FontWeight.w900, fontSize: 15)),
-                  const Text('CASH', style: TextStyle(color: kMuted, fontSize: 8, fontWeight: FontWeight.w800)),
-                ]),
-              ),
-            ]),
-            const SizedBox(height: 13),
-            Row(children: [
-              _arenaStat(Icons.sports_esports, '${_matches.length}', 'LIVE LOBBIES'),
-              const SizedBox(width: 7),
-              _arenaStat(Icons.verified_user_outlined, '30+', 'LEVEL RULE'),
-              const SizedBox(width: 7),
-              _arenaStat(Icons.bolt, 'BGMI', 'CUSTOM MATCHES'),
-            ]),
-          ]),
-        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 2),
           child: Row(children: [
@@ -3892,9 +3885,6 @@ class _HomeScreenState extends State<HomeScreen> {
         padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
         itemCount: filteredMatches.length + leadingItems,
         itemBuilder: (_, i) {
-          if (showSuperAdminShortcuts && i == (showPromo ? 1 : 0)) {
-            return _adminQuickActions();
-          }
           if (showPromo && i == 0) {
             return Card(
               margin: const EdgeInsets.only(bottom: 12),
@@ -4149,6 +4139,16 @@ class _HomeScreenState extends State<HomeScreen> {
           ]),
         ),
         const SizedBox(height: 12),
+        SizedBox(width: double.infinity, child: ElevatedButton.icon(onPressed: _editPlayerProfile, icon: const Icon(Icons.edit_outlined), label: const Text('EDIT PROFILE & BGMI ID'))),
+        const SizedBox(height: 12),
+        Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('OFFICIAL SOCIALS', style: TextStyle(color: kGold, fontWeight: FontWeight.w900, fontSize: 12)),
+          const SizedBox(height: 8),
+          ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.telegram, color: Color(0xFF38BDF8)), title: const Text('Telegram • @SK_ESPORTSOFFICIAL'), onTap: () => launchUrl(Uri.parse('https://t.me/SK_ESPORTSOFFICIAL'), mode: LaunchMode.externalApplication)),
+          ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.play_circle_fill, color: Colors.redAccent), title: const Text('YouTube • SK Sahid YT'), onTap: () => launchUrl(Uri.parse('https://youtube.com/@sk_sahidyt'), mode: LaunchMode.externalApplication)),
+          ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.camera_alt, color: Colors.pinkAccent), title: const Text('Instagram • SK Sahid YT 07'), onTap: () => launchUrl(Uri.parse('https://www.instagram.com/sksahidyt07/'), mode: LaunchMode.externalApplication)),
+        ]))),
+        const SizedBox(height: 12),
         Card(child: Padding(padding: const EdgeInsets.all(14), child: Text('RULES:\n$_rulesText'))),
         ..._aboutLinks.map((link) => Padding(padding: const EdgeInsets.only(bottom: 7), child: OutlinedButton.icon(onPressed: () async { final uri = Uri.tryParse(link['url'].toString()); if (uri != null && !await launchUrl(uri, mode: LaunchMode.externalApplication)) { await Clipboard.setData(ClipboardData(text: link['url'].toString())); _msg('Link copied!'); } }, icon: const Icon(Icons.open_in_new), label: Text(link['label'].toString())))),
                 OutlinedButton(
@@ -4261,91 +4261,41 @@ class _HomeScreenState extends State<HomeScreen> {
 
     ]),
 ]; 
-    // Keep Wallet in its original second-tab position for players and Co-Admins.
-    // Super Admin gets the Finance dashboard in that same second-tab position.
-    final navPages = isAdmin
-        ? [pages[0], pages[1], pages[2], pages[3], pages[4], pages[5]]
-        : [pages[0], pages[1], pages[2], pages[3]];
+    final navPages = isAdmin ? [pages[0], pages[1], pages[2], pages[3], pages[5]] : [pages[0], pages[1], pages[2], pages[3]];
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0D141F),
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(colors: [Color(0xFF10B981), Color(0xFF059669)]),
-                borderRadius: BorderRadius.circular(10),
-                boxShadow: const [BoxShadow(color: Color(0x3310B981), blurRadius: 10, offset: Offset(0, 3))],
-              ),
-              alignment: Alignment.center,
-              child: const Text('SK', style: TextStyle(color: Color(0xFF03150E), fontWeight: FontWeight.w900, fontSize: 15)),
-            ),
-            const SizedBox(width: 9),
-            const Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('SK ESPORTS', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0.4, color: Color(0xFF10B981), fontSize: 14)),
-                Text('BGMI CUSTOM LOBBIES', style: TextStyle(fontWeight: FontWeight.w700, letterSpacing: 0.5, color: Color(0xFF6EE7B7), fontSize: 8)),
-              ],
-            ),
-          ],
-        ),
+        toolbarHeight: 64, backgroundColor: kSurface, titleSpacing: 14,
+        title: const Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text('SK ESPORTS', style: TextStyle(color: Color(0xFFF8FAFC), fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: .5)),
+          SizedBox(height: 3),
+          Text('LVL 30+ • VERIFIED', style: TextStyle(color: kEmerald, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: .7)),
+        ]),
         actions: [
-          IconButton(icon: const Icon(Icons.refresh), onPressed: _sync),
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Center(
-              child: InkWell(
-                borderRadius: BorderRadius.circular(18),
-                onTap: () {
-                  Navigator.push(context, MaterialPageRoute<void>(builder: (_) => Scaffold(
-                    appBar: AppBar(
-                      title: const Text('My Wallet & Earnings'),
-                      backgroundColor: const Color(0xFF0D141F),
-                    ),
-                    body: pages[2],
-                  )));
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.account_balance_wallet, color: Color(0xFF10B981), size: 18), const SizedBox(width: 4), Text('₹$_wallet', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF10B981), fontSize: 17))]),
-                ),
-              ),
-            ),
-          ),
+          Container(margin: const EdgeInsets.symmetric(vertical: 17, horizontal: 3), padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(color: kSurfaceRaised, borderRadius: BorderRadius.circular(20), border: Border.all(color: kGold.withOpacity(.35))),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.monetization_on, color: kGold, size: 14), const SizedBox(width: 4), Text('$_coins', style: const TextStyle(color: kGold, fontWeight: FontWeight.w900, fontSize: 10))])),
+          Container(margin: const EdgeInsets.symmetric(vertical: 17, horizontal: 3), padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(color: kSurfaceRaised, borderRadius: BorderRadius.circular(20), border: Border.all(color: kEmerald.withOpacity(.35))),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.account_balance_wallet_outlined, color: kEmerald, size: 14), const SizedBox(width: 4), Text('₹$_wallet', style: const TextStyle(color: kEmerald, fontWeight: FontWeight.w900, fontSize: 10))])),
+          IconButton(tooltip: 'Notifications', icon: const Icon(Icons.notifications_none_rounded, color: kGold),
+            onPressed: () => showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+              title: const Text('Notifications'), content: const Text('Aapke account ke notifications yahan dikhaye jayenge.'),
+              actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))]))),
+          const SizedBox(width: 4),
         ],
       ),
       body: _loading ? const Center(child: CircularProgressIndicator()) : navPages[_tab],
       bottomNavigationBar: BottomNavigationBar(
-        type: BottomNavigationBarType.fixed,
-        backgroundColor: const Color(0xFF090E16),
-        elevation: 0,
-        selectedFontSize: 11,
-        unselectedFontSize: 11,
-        currentIndex: _tab,
-        selectedItemColor: const Color(0xFF10B981),
-        unselectedItemColor: const Color(0xFF94A3B8),
-        onTap: (i) {
-          if (isSuperAdmin && i == 2) {
-            _showFinanceDashboard();
-            return;
-          }
-          setState(() => _tab = i);
-        },
+        type: BottomNavigationBarType.fixed, backgroundColor: const Color(0xFF090E16), elevation: 0,
+        selectedFontSize: 10, unselectedFontSize: 10, currentIndex: _tab,
+        selectedItemColor: kEmerald, unselectedItemColor: kMuted,
+        onTap: (i) => setState(() => _tab = i),
         items: [
-          const BottomNavigationBarItem(icon: Icon(Icons.gamepad), label: 'Matches'),
-          const BottomNavigationBarItem(icon: Icon(Icons.bolt), label: 'Earn'),
-          BottomNavigationBarItem(
-            icon: Icon(isSuperAdmin ? Icons.analytics : Icons.account_balance_wallet),
-            label: isSuperAdmin ? 'Finance' : 'Wallet',
-          ),
-          const BottomNavigationBarItem(icon: Icon(Icons.chat), label: 'Chat'),
-          if (isAdmin) const BottomNavigationBarItem(icon: Icon(Icons.admin_panel_settings), label: 'Admin'),
-          const BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Profile'),
+          const BottomNavigationBarItem(icon: Icon(Icons.sports_esports_rounded), label: 'Matches'),
+          const BottomNavigationBarItem(icon: Icon(Icons.bolt_rounded), label: 'Earn'),
+          const BottomNavigationBarItem(icon: Icon(Icons.account_balance_wallet_rounded), label: 'Wallet'),
+          const BottomNavigationBarItem(icon: Icon(Icons.person_rounded), label: 'Profile'),
+          if (isAdmin) const BottomNavigationBarItem(icon: Icon(Icons.admin_panel_settings_rounded), label: 'Admin'),
         ],
       ),
     );
