@@ -1456,9 +1456,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _showRedeemChooser(){showDialog<void>(context:context,builder:(ctx)=>AlertDialog(backgroundColor:kSurface,title:const Text('Choose Redeem Method'),content:Column(mainAxisSize:MainAxisSize.min,children:[
-    ListTile(leading:const Icon(Icons.account_balance_rounded,color:kEmerald),title:const Text('UPI Cash • Min ₹50'),onTap(){Navigator.pop(ctx);_requestUpiRedeem();}),
-    ListTile(leading:const Icon(Icons.shop_rounded,color:kCyan),title:const Text('Google Play • ₹10 - ₹500'),onTap(){Navigator.pop(ctx);_requestGiftRedeem();}),
-    ListTile(leading:const Icon(Icons.sports_esports_rounded,color:kGold),title:const Text('BGMI UC • 12 - 24000 UC'),onTap(){Navigator.pop(ctx);_requestUcRedeem();}),
+    ListTile(leading:const Icon(Icons.account_balance_rounded,color:kEmerald),title:const Text('UPI Cash • Min ₹50'),onTap:(){Navigator.pop(ctx);_requestUpiRedeem();}),
+    ListTile(leading:const Icon(Icons.shop_rounded,color:kCyan),title:const Text('Google Play • ₹10 - ₹500'),onTap:(){Navigator.pop(ctx);_requestGiftRedeem();}),
+    ListTile(leading:const Icon(Icons.sports_esports_rounded,color:kGold),title:const Text('BGMI UC • 12 - 24000 UC'),onTap:(){Navigator.pop(ctx);_requestUcRedeem();}),
   ])));}
 
   Future<void> _requestCoinConversion() async {
@@ -4220,7 +4220,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       body: _loading ? const Center(child: CircularProgressIndicator()) : navPages[_tab],
       bottomNavigationBar: BottomNavigationBar(
-        type: BottomNavigationBarType.fixed, backgroundColor: const kAppBg, elevation: 0,
+        type: BottomNavigationBarType.fixed, backgroundColor: kAppBg, elevation: 0,
         selectedFontSize: 10, unselectedFontSize: 10, currentIndex: _tab,
         selectedItemColor: kEmerald, unselectedItemColor: kMuted,
         onTap: (i) => setState(() => _tab = i),
