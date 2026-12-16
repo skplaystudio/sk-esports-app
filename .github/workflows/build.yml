@@ -21,6 +21,61 @@ jobs:
 
       - run: flutter create . --platforms=android
 
+      - name: Configure standard Gradle repositories and Kotlin version
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          settings = Path("android/settings.gradle")
+          root = Path("android/build.gradle")
+          if not settings.exists() or not root.exists():
+              raise SystemExit("Flutter generated Gradle Groovy files were not found")
+
+          settings_text = settings.read_text(encoding="utf-8")
+          plugin_repos = """repositories {
+                  google()
+                  gradlePluginPortal()
+                  maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+                  mavenCentral()
+              }"""
+          settings_text, count = re.subn(
+              r'(pluginManagement\s*\{[\s\S]*?repositories\s*\{)[\s\S]*?(\})',
+              lambda m: m.group(1) + "\\n" + plugin_repos + "\\n    " + m.group(2),
+              settings_text,
+              count=1,
+          )
+          if count != 1:
+              raise SystemExit("Could not locate pluginManagement.repositories in settings.gradle")
+
+          kotlin_pattern = r'(id\s+[\'"]org\.jetbrains\.kotlin\.android[\'"]\s+version\s+[\'"])[^\'"]+([\'"]\s+apply\s+false)'
+          settings_text, kotlin_count = re.subn(kotlin_pattern, r'\g<1>2.2.20\g<2>', settings_text, count=1)
+          if kotlin_count != 1:
+              raise SystemExit("Could not pin the generated Kotlin Android plugin to 2.2.20")
+          settings.write_text(settings_text, encoding="utf-8")
+
+          root_text = root.read_text(encoding="utf-8")
+          dependency_repos = """repositories {
+                  google()
+                  maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+                  mavenCentral()
+              }"""
+          root_text, root_count = re.subn(
+              r'(allprojects\s*\{[\s\S]*?repositories\s*\{)[\s\S]*?(\})',
+              lambda m: m.group(1) + "\\n" + dependency_repos + "\\n    " + m.group(2),
+              root_text,
+              count=1,
+          )
+          if root_count != 1:
+              raise SystemExit("Could not locate allprojects.repositories in build.gradle")
+          root.write_text(root_text, encoding="utf-8")
+          print("Gradle repositories configured; Kotlin Android plugin pinned to 2.2.20.")
+          PY
+
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
+
+
       - name: Configure permanent release signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -151,7 +206,28 @@ jobs:
 
       - run: flutter pub get
       - run: flutter --version
-      - run: flutter build apk --release
+      - name: Build release APK (retry only Maven Central rate limits)
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            echo "Release build attempt $attempt/3"
+            set +e
+            flutter build apk --release 2>&1 | tee /tmp/sk-esports-build.log
+            build_status=${PIPESTATUS[0]}
+            set -e
+            if [ "$build_status" -eq 0 ]; then
+              exit 0
+            fi
+            if ! grep -Eqi 'HTTP 429|status code 429|Too Many Requests|Could not GET.*repo.maven.apache.org' /tmp/sk-esports-build.log; then
+              echo "Build failed for a non-rate-limit reason; stopping without masking the error."
+              exit "$build_status"
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep $((attempt * 25))
+            fi
+          done
+          echo "Maven Central continued returning HTTP 429 after 3 attempts."
+          exit 1
 
       - name: Verify APK is signed with the permanent keystore
         env:
