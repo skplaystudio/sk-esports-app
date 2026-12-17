@@ -587,7 +587,8 @@ class _HomeScreenState extends State<HomeScreen> {
   String _superAdminUid = '';
   DateTime _clock = DateTime.now();
   Timer? _matchTicker;
-  List _matches = [], _txns = [], _redeems = [], _deps = [], _withs = [], _users = [], _chatMessages = [], _aboutLinks = [], _matchAccounts = [];\n  List<Map<String, dynamic>> _rewardRequests = [], _redeemRequests = [], _conversionRequests = [];
+  List _matches = [], _txns = [], _redeems = [], _deps = [], _withs = [], _users = [], _chatMessages = [], _aboutLinks = [], _matchAccounts = [];
+  List<Map<String, dynamic>> _rewardRequests = [], _redeemRequests = [], _conversionRequests = [];
   String _rulesText = 'BGMI Level 30+ ID required.\nRoom ID & Password match se 15 minute pehle milega.\nChat mein abuse, spam aur personal details share na karein.\nEntry fee aur withdrawal ke liye sahi UTR/UPI details dein.';
   final _chatC = TextEditingController(), _aboutLinksC = TextEditingController(), _rulesC = TextEditingController();
   final _upiC = TextEditingController(), _qrC = TextEditingController();
@@ -1645,8 +1646,10 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _saveRedeemRequest({required String type, required Map<String, dynamic> details}) async {
     final request = {'type': type, ...details, 'status': 'PENDING', 'createdAt': DateTime.now().millisecondsSinceEpoch, 'uid': widget.uid, 'email': widget.email};
     try {
-      final requestId = DateTime.now().microsecondsSinceEpoch.toString();\n      final response = await http.put(Uri.parse('$kDbUrl/redeem_requests/' + widget.uid + '/$requestId.json?auth=' + widget.token), body: jsonEncode(request)).timeout(const Duration(seconds: 15));
-      if (response.statusCode < 200 || response.statusCode >= 300) { _msg('Redeem request save nahi hua (HTTP ' + response.statusCode.toString() + '). Wallet balance change nahi hua.'); return; }\n      _redeems.insert(0, {'id': requestId, ...request});
+      final requestId = DateTime.now().microsecondsSinceEpoch.toString();
+      final response = await http.put(Uri.parse('$kDbUrl/redeem_requests/' + widget.uid + '/$requestId.json?auth=' + widget.token), body: jsonEncode(request)).timeout(const Duration(seconds: 15));
+      if (response.statusCode < 200 || response.statusCode >= 300) { _msg('Redeem request save nahi hua (HTTP ' + response.statusCode.toString() + '). Wallet balance change nahi hua.'); return; }
+      _redeems.insert(0, {'id': requestId, ...request});
       _msg('Redeem request pending verification mein submit ho gayi.');
     } catch (e) { _msg('Request submit nahi hui: $e'); }
   }
@@ -2717,7 +2720,8 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           if (isSuperAdmin) tile(_quickAction(Icons.admin_panel_settings, 'Co-Admin', _users.where((u) => u['role'] == 'coadmin').length, _showCoAdminDialog)),
           if (_can('deposits_view')) tile(_quickAction(Icons.account_balance_wallet, 'Deposits', _deps.length, _showPendingDepositsDialog)),
-          if (_can('withdrawals_view')) tile(_quickAction(Icons.payments, 'Withdrawals', _withs.length, _showPendingWithdrawalsDialog)),\n          if (isSuperAdmin) tile(_quickAction(Icons.redeem, 'Rewards / Redeem', _rewardRequests.length + _redeemRequests.length + _conversionRequests.length, _showAdminRewardQueues)),
+          if (_can('withdrawals_view')) tile(_quickAction(Icons.payments, 'Withdrawals', _withs.length, _showPendingWithdrawalsDialog)),
+          if (isSuperAdmin) tile(_quickAction(Icons.redeem, 'Rewards / Redeem', _rewardRequests.length + _redeemRequests.length + _conversionRequests.length, _showAdminRewardQueues)),
           if (_can('players_view')) tile(_quickAction(Icons.groups, 'All Players', _users.length, _showAllPlayersDialog)),
           if (_can('matches_manage')) tile(_quickAction(Icons.add, '+ Create', null, _addMatch)),
           if (_can('matches_view')) tile(_quickAction(Icons.check_circle, 'Completed', completed.length, () => _showCompletedMatchesDialog(completed), iconColor: const Color(0xFF10B981), badgeColor: const Color(0xFF10B981))),
