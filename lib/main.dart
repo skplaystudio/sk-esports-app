@@ -615,8 +615,23 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  void _msg(String s) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+  void _msg(String s) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: kSurfaceRaised,
+        elevation: 0,
+        duration: const Duration(seconds: 3),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: kEmerald.withOpacity(.7), width: 1),
+        ),
+        content: Text(s, style: const TextStyle(
+          color: Color(0xFFFFFFFF), fontSize: 13, fontWeight: FontWeight.w700)),
+      ));
+  }
   int _num(dynamic v) => int.tryParse('$v') ?? 0;
 
   int _matchStartTimestamp(Map m) {
@@ -2307,7 +2322,7 @@ class _HomeScreenState extends State<HomeScreen> {
               }
               final referrer = jsonDecode(referrerRes.body) as Map;
               const reward = 5;
-              final rewardTxnId = 'referral-$uid';
+              final rewardTxnId = 'referral_${uid}';
               patch['users/$referralOwner/wallet'] = _num(referrer['wallet']) + reward;
               patch['users/$referralOwner/txns/$rewardTxnId'] = {
                 'title': 'Referral Reward',
