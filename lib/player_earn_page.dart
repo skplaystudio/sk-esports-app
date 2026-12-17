@@ -315,13 +315,13 @@ class _PlayerEarnPageState extends State<PlayerEarnPage> {
         Row(children: [
           const Icon(Icons.confirmation_number_outlined, color: gold, size: 27),
           const SizedBox(width: 10),
-          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('YOUR REFERRAL CODE', style: TextStyle(color: muted, fontSize: 9, fontWeight: FontWeight.w800)),
             SizedBox(height: 4),
-            Text(_myReferralCode, style: TextStyle(color: gold, fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: .5)),
+            Text(_myReferralCode, style: const TextStyle(color: gold, fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: .5)),
           ])),
           IconButton(onPressed: () async {
-            await Clipboard.setData(const ClipboardData(text: _myReferralCode));
+            await Clipboard.setData(ClipboardData(text: _myReferralCode));
             if (mounted) info('Referral code copied.');
           }, icon: const Icon(Icons.copy, color: green)),
         ]),
