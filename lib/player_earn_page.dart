@@ -1,15 +1,127 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class PlayerEarnPage extends StatefulWidget {
-  const PlayerEarnPage({super.key});
+  final String uid;
+  final String token;
+  final String referrerUid;
+  const PlayerEarnPage({super.key, this.uid = '', this.token = '', this.referrerUid = ''});
   @override
   State<PlayerEarnPage> createState() => _PlayerEarnPageState();
 }
 
 class _PlayerEarnPageState extends State<PlayerEarnPage> {
   int selected = 0;
+  static const referralCode = 'SKSAHID';
+  static const dbUrl = 'https://sk-esports-live-default-rtdb.asia-southeast1.firebasedatabase.app';
+  final TextEditingController _referralInput = TextEditingController();
+  bool _loadingReferral = true;
+  bool _applyingReferral = false;
+  String _appliedCode = '';
+  String _referralStatus = 'NOT_APPLIED';
+  String _depositStatus = 'WAITING_FOR_MINIMUM_30';
+  String _rewardStatus = 'PENDING';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadReferral();
+  }
+
+  @override
+  void dispose() {
+    _referralInput.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadReferral() async {
+    if (widget.uid.isEmpty || widget.token.isEmpty) {
+      if (mounted) setState(() => _loadingReferral = false);
+      return;
+    }
+    try {
+      final response = await http.get(Uri.parse('$dbUrl/users/${widget.uid}/referral.json?auth=${widget.token}')).timeout(const Duration(seconds: 15));
+      if (response.statusCode == 200 && response.body.trim() != 'null') {
+        final raw = jsonDecode(response.body);
+        if (raw is Map && mounted) {
+          setState(() {
+            _appliedCode = (raw['code'] ?? '').toString();
+            _referralStatus = (raw['status'] ?? 'PENDING').toString().toUpperCase();
+            _depositStatus = (raw['depositStatus'] ?? 'WAITING_FOR_MINIMUM_30').toString().toUpperCase();
+            _rewardStatus = (raw['rewardStatus'] ?? 'PENDING').toString().toUpperCase();
+          });
+        }
+      }
+    } catch (_) {
+      // A temporary read failure must not alter the player's profile or wallet.
+    }
+    if (mounted) setState(() => _loadingReferral = false);
+  }
+
+  Future<void> _applyReferral() async {
+    final code = _referralInput.text.trim().toUpperCase();
+    if (code != referralCode) return info('Valid referral code enter karein.');
+    if (widget.uid.isEmpty || widget.token.isEmpty || widget.referrerUid.isEmpty) {
+      return info('Referral service abhi available nahi hai. Thodi der baad try karein.');
+    }
+    if (widget.uid == widget.referrerUid) return info('Apna referral code khud apply nahi kar sakte.');
+    if (_appliedCode.isNotEmpty) return info('Referral code pehle hi apply ho chuka hai.');
+    setState(() => _applyingReferral = true);
+    try {
+      final referral = <String, dynamic>{
+        'code': referralCode,
+        'referrerUid': widget.referrerUid,
+        'status': 'PENDING',
+        'depositStatus': 'WAITING_FOR_MINIMUM_30',
+        'rewardStatus': 'PENDING',
+        'minimumDeposit': 30,
+        'rewardAmount': 5,
+        'appliedAt': DateTime.now().millisecondsSinceEpoch,
+      };
+      final response = await http.patch(
+        Uri.parse('$dbUrl/users/${widget.uid}.json?auth=${widget.token}'),
+        body: jsonEncode({'referral': referral}),
+      ).timeout(const Duration(seconds: 20));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception('Referral code apply nahi hua (HTTP ${response.statusCode}).');
+      }
+      if (!mounted) return;
+      setState(() {
+        _appliedCode = referralCode;
+        _referralStatus = 'PENDING';
+        _depositStatus = 'WAITING_FOR_MINIMUM_30';
+        _rewardStatus = 'PENDING';
+        _referralInput.clear();
+      });
+      info('Referral code successfully apply ho gaya.');
+    } catch (error) {
+      info(error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _applyingReferral = false);
+    }
+  }
+
+  Widget statusPill(String label, String status) {
+    final value = status.toUpperCase();
+    final isDone = value == 'COMPLETED' || value == 'APPROVED';
+    final color = isDone ? green : (value == 'REJECTED' ? Colors.redAccent : gold);
+    final display = value == 'WAITING_FOR_MINIMUM_30'
+        ? 'WAITING FOR ₹30'
+        : value.replaceAll('_', ' ');
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withOpacity(.12),
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: color.withOpacity(.4)),
+      ),
+      child: Text('$label • $display',
+        style: TextStyle(color: color, fontSize: 9, fontWeight: FontWeight.w900)),
+    );
+  }
   static const green = Color(0xFF10B981);
   static const gold = Color(0xFFF59E0B);
   static const bg = Color(0xFF06090E);
@@ -25,7 +137,20 @@ class _PlayerEarnPageState extends State<PlayerEarnPage> {
   }
 
   void info(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: raised,
+        elevation: 0,
+        duration: const Duration(seconds: 3),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: green.withOpacity(.65)),
+        ),
+        content: Text(message, style: const TextStyle(
+          color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
+      ));
   }
 
   Widget heading(String title, String subtitle) => Padding(
@@ -69,18 +194,75 @@ class _PlayerEarnPageState extends State<PlayerEarnPage> {
 
   Widget tasks() => ListView(padding: const EdgeInsets.fromLTRB(14, 2, 14, 20), children: [
     heading('REFER & EARN', 'Invite friends and grow your SK ESPORTS squad'),
-    panel(child: Row(children: [
-      const Icon(Icons.confirmation_number_outlined, color: gold, size: 28),
-      const SizedBox(width: 12),
-      const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('YOUR REFERRAL CODE', style: TextStyle(color: muted, fontSize: 9, fontWeight: FontWeight.w800)),
-        SizedBox(height: 4),
-        Text('SKSAHID', style: TextStyle(color: gold, fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
-      ])),
-      IconButton(onPressed: () async {
-        await Clipboard.setData(const ClipboardData(text: 'SKSAHID'));
-        if (mounted) info('Referral code copied');
-      }, icon: const Icon(Icons.copy, color: green)),
+    panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        const Icon(Icons.confirmation_number_outlined, color: gold, size: 28),
+        const SizedBox(width: 12),
+        const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('YOUR REFERRAL CODE', style: TextStyle(color: muted, fontSize: 9, fontWeight: FontWeight.w800)),
+          SizedBox(height: 4),
+          Text('SKSAHID', style: TextStyle(color: gold, fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+        ])),
+        IconButton(onPressed: () async {
+          await Clipboard.setData(const ClipboardData(text: referralCode));
+          if (mounted) info('Referral code copied');
+        }, icon: const Icon(Icons.copy, color: green)),
+      ]),
+      const SizedBox(height: 8),
+      const Text('₹5 referral reward • Referred player ke approved deposits total ₹30 ya usse zyada hone par reward release hoga.',
+        style: TextStyle(color: Colors.white, fontSize: 11, height: 1.45, fontWeight: FontWeight.w600)),
+      const SizedBox(height: 12),
+      if (_loadingReferral)
+        const LinearProgressIndicator(minHeight: 2, color: green, backgroundColor: raised)
+      else if (_appliedCode.isEmpty) ...[
+        const Text('HAVE A REFERRAL CODE?', style: TextStyle(color: muted, fontSize: 9, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 7),
+        TextField(
+          controller: _referralInput,
+          textCapitalization: TextCapitalization.characters,
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 1),
+          decoration: InputDecoration(
+            hintText: 'Enter referral code',
+            hintStyle: const TextStyle(color: muted, fontSize: 11),
+            filled: true,
+            fillColor: bg,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFF1D2F45))),
+            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: green, width: 1.4)),
+          ),
+        ),
+        const SizedBox(height: 9),
+        SizedBox(width: double.infinity, child: ElevatedButton(
+          onPressed: _applyingReferral ? null : _applyReferral,
+          style: ElevatedButton.styleFrom(backgroundColor: green, foregroundColor: bg, padding: const EdgeInsets.symmetric(vertical: 12)),
+          child: _applyingReferral
+              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: bg))
+              : const Text('APPLY REFERRAL CODE', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900)),
+        )),
+        const SizedBox(height: 7),
+        const Text('Code apply ek hi baar ho sakta hai. Apna code khud apply nahi kar sakte.',
+          style: TextStyle(color: muted, fontSize: 9)),
+      ] else ...[
+        Row(children: [
+          const Icon(Icons.verified_rounded, color: green, size: 17),
+          const SizedBox(width: 6),
+          Expanded(child: Text('Code $_appliedCode applied successfully', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800))),
+          statusPill('INVITE', _referralStatus),
+        ]),
+        const SizedBox(height: 10),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          statusPill('DEPOSIT', _depositStatus),
+          statusPill('₹5 REWARD', _rewardStatus),
+        ]),
+        const SizedBox(height: 9),
+        const Text('Reward tabhi complete hoga jab referred player ke ₹30+ total deposits admin approve karega. Wallet credit approval ke saath hi process hota hai.',
+          style: TextStyle(color: muted, fontSize: 10, height: 1.4)),
+        Align(alignment: Alignment.centerRight, child: TextButton.icon(
+          onPressed: _loadReferral,
+          icon: const Icon(Icons.refresh, size: 15, color: green),
+          label: const Text('REFRESH STATUS', style: TextStyle(color: green, fontSize: 9, fontWeight: FontWeight.w900)),
+        )),
+      ],
     ])),
     heading('OFFICIAL CHANNEL TASKS', 'Visit our official social channels'),
     actionTile(Icons.send, 'Telegram Community', '@SK_ESPORTSOFFICIAL', 'OPEN',
