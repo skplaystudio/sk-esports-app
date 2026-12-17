@@ -339,7 +339,7 @@ class _AuthScreenState extends State<AuthScreen> {
     if (existing.statusCode != 200) throw Exception('Profile check failed (HTTP ${existing.statusCode}). Firebase Rules check karein; existing data untouched hai.');
     if (existing.body.trim() != 'null') return;
     final recoveredName = email.split('@').first.trim();
-    final profile = <String, dynamic>{'email': email, 'ign': recoveredName.isEmpty ? 'SK_Player' : recoveredName, 'bgmiId': 'Not Set', 'wallet': 0};
+    final profile = <String, dynamic>{'email': email, 'ign': recoveredName.isEmpty ? 'SK_Player' : recoveredName, 'bgmiId': 'Not Set', 'wallet': 0, 'coins': 0};
     final save = await http.put(profileUrl, body: jsonEncode(profile)).timeout(const Duration(seconds: 20));
     if (save.statusCode < 200 || save.statusCode >= 300) throw Exception('Auth account mil gaya, lekin missing profile create nahi hua (HTTP ${save.statusCode}). Existing profile overwrite nahi kiya.');
     final verify = await http.get(profileUrl).timeout(const Duration(seconds: 20));
@@ -749,7 +749,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (before.statusCode != 200) throw Exception('Profile check failed HTTP ${before.statusCode}: ${before.body}');
     if (before.body.trim() != 'null') return;
     final recoveredName = widget.email.split('@').first.trim();
-    final profile = <String, dynamic>{'email': widget.email, 'ign': recoveredName.isEmpty ? 'SK_Player' : recoveredName, 'bgmiId': 'Not Set', 'wallet': 0};
+    final profile = <String, dynamic>{'email': widget.email, 'ign': recoveredName.isEmpty ? 'SK_Player' : recoveredName, 'bgmiId': 'Not Set', 'wallet': 0, 'coins': 0};
     final save = await http.put(profileUrl, body: jsonEncode(profile)).timeout(const Duration(seconds: 20));
     if (save.statusCode < 200 || save.statusCode >= 300) throw Exception('Missing profile create reject HTTP ${save.statusCode}: ${save.body}. Existing data overwrite nahi hua.');
     final verify = await http.get(profileUrl).timeout(const Duration(seconds: 20));
@@ -1674,14 +1674,26 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _requestGiftRedeem() async {
     const packs = [10, 20, 50, 100, 200, 500]; var selected = 10;
+    final gmail = TextEditingController(text: widget.email);
     await showDialog<void>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, setDialogState) => AlertDialog(
+      backgroundColor: kSurface,
       title: const Text('Google Play Gift Code'),
-      content: Wrap(spacing: 8, runSpacing: 8, children: packs.map((v) => ChoiceChip(label: Text('₹$v'), selected: selected == v, onSelected: (_) => setDialogState(() => selected = v))).toList()),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Wrap(spacing: 8, runSpacing: 8, children: packs.map((v) => ChoiceChip(label: Text('₹$v'), selected: selected == v, onSelected: (_) => setDialogState(() => selected = v))).toList()),
+        const SizedBox(height: 12),
+        TextField(controller: gmail, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Registered Gmail')),
+      ])),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-        ElevatedButton(onPressed: () async { Navigator.pop(ctx); await _saveRedeemRequest(type: 'GOOGLE_PLAY_CODE', details: {'amount': selected}); }, child: const Text('Request Code')),
+        ElevatedButton(onPressed: () async {
+          final email = gmail.text.trim();
+          if (!email.contains('@') || !email.toLowerCase().endsWith('gmail.com')) return _msg('Valid registered Gmail enter karein.');
+          Navigator.pop(ctx);
+          await _saveRedeemRequest(type: 'GOOGLE_PLAY_CODE', details: {'amount': selected, 'gmail': email});
+        }, child: const Text('Request Code')),
       ],
     )));
+    gmail.dispose();
   }
 
   Future<void> _requestUcRedeem() async {
