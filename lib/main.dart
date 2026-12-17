@@ -587,7 +587,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String _superAdminUid = '';
   DateTime _clock = DateTime.now();
   Timer? _matchTicker;
-  List _matches = [], _txns = [], _redeems = [], _deps = [], _withs = [], _users = [], _chatMessages = [], _aboutLinks = [], _matchAccounts = [];
+  List _matches = [], _txns = [], _redeems = [], _deps = [], _withs = [], _users = [], _chatMessages = [], _aboutLinks = [], _matchAccounts = [];\n  List<Map<String, dynamic>> _rewardRequests = [], _redeemRequests = [], _conversionRequests = [];
   String _rulesText = 'BGMI Level 30+ ID required.\nRoom ID & Password match se 15 minute pehle milega.\nChat mein abuse, spam aur personal details share na karein.\nEntry fee aur withdrawal ke liye sahi UTR/UPI details dein.';
   final _chatC = TextEditingController(), _aboutLinksC = TextEditingController(), _rulesC = TextEditingController();
   final _upiC = TextEditingController(), _qrC = TextEditingController();
@@ -924,6 +924,34 @@ class _HomeScreenState extends State<HomeScreen> {
           }
           _withs = withs.reversed.toList();
         } else { _withs = []; }
+
+        if (isSuperAdmin) {
+          Future<List<Map<String, dynamic>>> loadQueue(String path) async {
+            final response = await http.get(Uri.parse('$kDbUrl/$path.json?auth=$sessionToken')).timeout(const Duration(seconds: 15));
+            if (response.statusCode != 200) throw Exception('$path queue read failed (HTTP ${response.statusCode}).');
+            if (response.body.trim() == 'null') return <Map<String, dynamic>>[];
+            final raw = jsonDecode(response.body);
+            final rows = <Map<String, dynamic>>[];
+            if (raw is Map) {
+              raw.forEach((uid, value) {
+                if (value is Map) value.forEach((id, request) {
+                  if (request is Map && (request['status'] ?? 'PENDING').toString().toUpperCase() == 'PENDING') {
+                    rows.add(<String, dynamic>{'uid': uid.toString(), 'id': id.toString(), ...Map<String, dynamic>.from(request)});
+                  }
+                });
+              });
+            }
+            rows.sort((a, b) => _num(b['createdAt']).compareTo(_num(a['createdAt'])));
+            return rows;
+          }
+          _rewardRequests = await loadQueue('reward_requests');
+          _redeemRequests = await loadQueue('redeem_requests');
+          _conversionRequests = await loadQueue('coin_conversion_requests');
+        } else {
+          _rewardRequests = [];
+          _redeemRequests = [];
+          _conversionRequests = [];
+        }
 
         if (isSuperAdmin || _can('players_view')) {
           final allRes = await http.get(Uri.parse('$kDbUrl/users.json?auth=${sessionToken}'));
@@ -1454,6 +1482,120 @@ class _HomeScreenState extends State<HomeScreen> {
     ));
   }
 
+  Future<void> _processReviewedRequest({required String queue, required Map<String, dynamic> request, required bool approve, String deliveryCode = ''}) async {
+    final uid = (request['uid'] ?? '').toString(), id = (request['id'] ?? '').toString();
+    if (!isSuperAdmin || uid.isEmpty || id.isEmpty) return _msg('Sirf Super Admin request process kar sakta hai.');
+    final url = '$kDbUrl/$queue/$uid/$id.json?auth=${widget.token}';
+    try {
+      final check = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 15));
+      if (check.statusCode != 200 || check.body.trim() == 'null') return _msg('Request verify nahi hui.');
+      final live = jsonDecode(check.body);
+      if (live is! Map || (live['status'] ?? '').toString().toUpperCase() != 'PENDING') return _msg('Request pehle hi process ho chuki hai.');
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final statePatch = <String, dynamic>{'status': approve ? 'APPROVED' : 'REJECTED', 'processedAt': now, 'processedBy': widget.uid};
+      if (approve && queue == 'reward_requests') {
+        final coins = _num(live['coins']);
+        if (coins <= 0) return _msg('Reward amount invalid hai.');
+        final balanceRes = await http.get(Uri.parse('$kDbUrl/users/$uid/coins.json?auth=${widget.token}')).timeout(const Duration(seconds: 15));
+        if (balanceRes.statusCode != 200) return _msg('Coins balance read nahi hua.');
+        final balance = _num(balanceRes.body.trim() == 'null' ? 0 : jsonDecode(balanceRes.body));
+        final patch = <String, dynamic>{
+          'users/$uid/coins': balance + coins,
+          'users/$uid/txns/reward_$id': {'title': 'Earn Reward: ${live['title'] ?? live['taskId'] ?? 'Task'}', 'sub': 'Admin approved', 'amt': coins, 'unit': 'COINS', 'status': 'CREDITED', 'createdAt': now},
+          'reward_requests/$uid/$id': {...statePatch, 'creditedCoins': coins},
+        };
+        final saved = await http.patch(Uri.parse('$kDbUrl/.json?auth=${widget.token}'), body: jsonEncode(patch)).timeout(const Duration(seconds: 20));
+        if (saved.statusCode < 200 || saved.statusCode >= 300) return _msg('Reward approval fail hui (HTTP ${saved.statusCode}).');
+      } else if (approve && queue == 'coin_conversion_requests') {
+        if (_num(live['coins']) != 1000 || _num(live['cashAmount']) != 10) return _msg('Conversion amount invalid hai.');
+        final userRes = await http.get(Uri.parse('$kDbUrl/users/$uid.json?auth=${widget.token}')).timeout(const Duration(seconds: 15));
+        if (userRes.statusCode != 200 || userRes.body.trim() == 'null') return _msg('Player profile read nahi hua.');
+        final user = jsonDecode(userRes.body) as Map;
+        final coins = _num(user['coins']), wallet = _num(user['wallet']);
+        if (coins < 1000) return _msg('Player ke paas 1,000 coins nahi hain.');
+        final patch = <String, dynamic>{
+          'users/$uid/coins': coins - 1000,
+          'users/$uid/wallet': wallet + 10,
+          'users/$uid/txns/convert_$id': {'title': '1,000 Coins Converted', 'sub': 'Admin approved • ₹10 cash', 'amt': 10, 'status': 'CREDITED', 'createdAt': now},
+          'coin_conversion_requests/$uid/$id': statePatch,
+        };
+        final saved = await http.patch(Uri.parse('$kDbUrl/.json?auth=${widget.token}'), body: jsonEncode(patch)).timeout(const Duration(seconds: 20));
+        if (saved.statusCode < 200 || saved.statusCode >= 300) return _msg('Conversion approval fail hui (HTTP ${saved.statusCode}).');
+      } else if (approve && queue == 'redeem_requests') {
+        final amount = _num(live['amount']);
+        final walletRes = await http.get(Uri.parse('$kDbUrl/users/$uid/wallet.json?auth=${widget.token}')).timeout(const Duration(seconds: 15));
+        if (walletRes.statusCode != 200) return _msg('Cash wallet read nahi hua.');
+        final wallet = _num(walletRes.body.trim() == 'null' ? 0 : jsonDecode(walletRes.body));
+        if (amount <= 0 || wallet < amount) return _msg('Player cash balance insufficient hai.');
+        final delivery = <String, dynamic>{...statePatch, 'status': 'DELIVERED', 'deliveredAt': now};
+        if (deliveryCode.trim().isNotEmpty) delivery['redeemCode'] = deliveryCode.trim();
+        final patch = <String, dynamic>{
+          'users/$uid/wallet': wallet - amount,
+          'users/$uid/txns/redeem_$id': {'title': 'Redeem: ${live['type'] ?? 'Request'}', 'sub': (live['pack'] ?? live['upiId'] ?? live['bgmiUid'] ?? 'Admin delivery').toString(), 'amt': amount, 'status': 'DEBITED', 'createdAt': now, if (deliveryCode.trim().isNotEmpty) 'redeemCode': deliveryCode.trim()},
+          'redeem_requests/$uid/$id': delivery,
+        };
+        final saved = await http.patch(Uri.parse('$kDbUrl/.json?auth=${widget.token}'), body: jsonEncode(patch)).timeout(const Duration(seconds: 20));
+        if (saved.statusCode < 200 || saved.statusCode >= 300) return _msg('Redeem delivery approval fail hui (HTTP ${saved.statusCode}).');
+      } else {
+        final saved = await http.patch(Uri.parse(url), body: jsonEncode(statePatch)).timeout(const Duration(seconds: 20));
+        if (saved.statusCode < 200 || saved.statusCode >= 300) return _msg('Request update fail hui (HTTP ${saved.statusCode}).');
+      }
+      _msg(approve ? 'Request approved/processed.' : 'Request rejected. Wallet/coins credit nahi hue.');
+      await _sync();
+    } catch (e) {
+      _msg('Request process nahi hui: ${e.toString().replaceFirst('Exception: ', '')}');
+    }
+  }
+
+  Future<void> _showAdminRewardQueues() async {
+    if (!isSuperAdmin) return _msg('Reward approval sirf Super Admin kar sakta hai.');
+    await showDialog<void>(context: context, builder: (ctx) => DefaultTabController(
+      length: 3,
+      child: AlertDialog(backgroundColor: kSurface, title: const Text('Pending Earn & Redeem Requests'),
+        content: SizedBox(width: double.maxFinite, height: 430, child: Column(children: [
+          const TabBar(tabs: [Tab(text: 'Rewards'), Tab(text: 'Convert'), Tab(text: 'Redeem')]),
+          Expanded(child: TabBarView(children: [
+            _adminRequestList(_rewardRequests, 'reward_requests'),
+            _adminRequestList(_conversionRequests, 'coin_conversion_requests'),
+            _adminRequestList(_redeemRequests, 'redeem_requests'),
+          ])),
+        ])),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+      ),
+    ));
+  }
+
+  Widget _adminRequestList(List<Map<String, dynamic>> rows, String queue) {
+    if (rows.isEmpty) return const Center(child: Text('No pending requests.'));
+    return ListView.builder(itemCount: rows.length, itemBuilder: (context, index) {
+      final row = rows[index];
+      final title = (row['title'] ?? row['type'] ?? row['taskId'] ?? 'Request').toString();
+      final value = queue == 'reward_requests' ? '+${_num(row['coins'])} Coins' : queue == 'coin_conversion_requests' ? '1,000 Coins → ₹10' : '₹${_num(row['amount'])}';
+      return Card(color: kSurfaceRaised, child: Padding(padding: const EdgeInsets.all(9), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: const TextStyle(fontWeight: FontWeight.w900)),
+        Text('UID: ${row['uid']} • $value', style: const TextStyle(color: kMuted, fontSize: 10)),
+        if (row['pack'] != null) Text(row['pack'].toString(), style: const TextStyle(color: kGold, fontSize: 10)),
+        Wrap(spacing: 4, children: [
+          TextButton(onPressed: () => _processReviewedRequest(queue: queue, request: row, approve: false), child: const Text('REJECT')),
+          ElevatedButton(onPressed: () async {
+            String code = '';
+            if (queue == 'redeem_requests' && (row['type'] ?? '') == 'GOOGLE_PLAY_CODE') {
+              final controller = TextEditingController();
+              final ok = await showDialog<bool>(context: context, builder: (dctx) => AlertDialog(title: const Text('Enter Google Play Delivery Code'), content: TextField(controller: controller), actions: [
+                TextButton(onPressed: () => Navigator.pop(dctx, false), child: const Text('Cancel')),
+                ElevatedButton(onPressed: () => Navigator.pop(dctx, true), child: const Text('Confirm')),
+              ]));
+              if (ok != true || controller.text.trim().isEmpty) { controller.dispose(); return; }
+              code = controller.text.trim();
+              controller.dispose();
+            }
+            await _processReviewedRequest(queue: queue, request: row, approve: true, deliveryCode: code);
+          }, child: const Text('APPROVE')),
+        ]),
+      ])));
+    });
+  }
+
   Widget _walletPage() {
     final history=<Map<String,dynamic>>[..._txns.map((e)=><String,dynamic>{...Map<String,dynamic>.from(e),'_kind':'WALLET'}),..._redeems.map((e)=><String,dynamic>{...Map<String,dynamic>.from(e),'_kind':'REDEEM'})]..sort((x,y)=>_historyTimestamp(y).compareTo(_historyTimestamp(x)));
     Color badgeColor(String s){final v=s.toUpperCase();if(const {'APPROVED','SUCCESS','COMPLETED','CREDITED','REFUNDED'}.contains(v))return kEmerald;if(const {'REJECTED','FAILED','CANCELLED'}.contains(v))return const Color(0xFFFB7185);return kGold;}
@@ -1503,8 +1645,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _saveRedeemRequest({required String type, required Map<String, dynamic> details}) async {
     final request = {'type': type, ...details, 'status': 'PENDING', 'createdAt': DateTime.now().millisecondsSinceEpoch, 'uid': widget.uid, 'email': widget.email};
     try {
-      final response = await http.post(Uri.parse('$kDbUrl/redeem_requests/' + widget.uid + '.json?auth=' + widget.token), body: jsonEncode(request)).timeout(const Duration(seconds: 15));
-      if (response.statusCode < 200 || response.statusCode >= 300) { _msg('Redeem request save nahi hua (HTTP ' + response.statusCode.toString() + '). Wallet balance change nahi hua.'); return; }
+      final requestId = DateTime.now().microsecondsSinceEpoch.toString();\n      final response = await http.put(Uri.parse('$kDbUrl/redeem_requests/' + widget.uid + '/$requestId.json?auth=' + widget.token), body: jsonEncode(request)).timeout(const Duration(seconds: 15));
+      if (response.statusCode < 200 || response.statusCode >= 300) { _msg('Redeem request save nahi hua (HTTP ' + response.statusCode.toString() + '). Wallet balance change nahi hua.'); return; }\n      _redeems.insert(0, {'id': requestId, ...request});
       _msg('Redeem request pending verification mein submit ho gayi.');
     } catch (e) { _msg('Request submit nahi hui: $e'); }
   }
@@ -2563,7 +2705,7 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           if (isSuperAdmin) tile(_quickAction(Icons.admin_panel_settings, 'Co-Admin', _users.where((u) => u['role'] == 'coadmin').length, _showCoAdminDialog)),
           if (_can('deposits_view')) tile(_quickAction(Icons.account_balance_wallet, 'Deposits', _deps.length, _showPendingDepositsDialog)),
-          if (_can('withdrawals_view')) tile(_quickAction(Icons.payments, 'Withdrawals', _withs.length, _showPendingWithdrawalsDialog)),
+          if (_can('withdrawals_view')) tile(_quickAction(Icons.payments, 'Withdrawals', _withs.length, _showPendingWithdrawalsDialog)),\n          if (isSuperAdmin) tile(_quickAction(Icons.redeem, 'Rewards / Redeem', _rewardRequests.length + _redeemRequests.length + _conversionRequests.length, _showAdminRewardQueues)),
           if (_can('players_view')) tile(_quickAction(Icons.groups, 'All Players', _users.length, _showAllPlayersDialog)),
           if (_can('matches_manage')) tile(_quickAction(Icons.add, '+ Create', null, _addMatch)),
           if (_can('matches_view')) tile(_quickAction(Icons.check_circle, 'Completed', completed.length, () => _showCompletedMatchesDialog(completed), iconColor: const Color(0xFF10B981), badgeColor: const Color(0xFF10B981))),
@@ -4060,7 +4202,7 @@ class _HomeScreenState extends State<HomeScreen> {
       return true;
     }).toList();
     final pages = [
-      SingleChildScrollView(physics: const ClampingScrollPhysics(), child: Column(children: [
+      SingleChildScrollView(physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()), child: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 2),
           child: Row(children: [
