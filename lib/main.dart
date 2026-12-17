@@ -2270,19 +2270,64 @@ class _HomeScreenState extends State<HomeScreen> {
             final u = jsonDecode(userCheck.body) as Map;
             final amt = _num(liveDeposit['amt']);
             if (amt <= 0) return _msg('Deposit amount invalid hai.');
-            Navigator.pop(ctx);
-            final txnId = (d['id'] ?? DateTime.now().microsecondsSinceEpoch.toString()).toString();
             final now = DateTime.now();
-            final dt = '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+            final txnId = (d['id'] ?? DateTime.now().microsecondsSinceEpoch.toString()).toString();
+            final dt = '${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}:${now.second.toString().padLeft(2, '0')}';
             final patch = <String, dynamic>{
               'users/$uid/wallet': _num(u['wallet']) + amt,
               'users/$uid/txns/$txnId': {'title': 'Wallet Deposit', 'sub': 'UTR: ${d['utr']} • $dt', 'amt': amt, 'status': 'APPROVED', 'time': dt, 'createdAt': now.millisecondsSinceEpoch},
               'deposits/${d['id']}/status': 'APPROVED',
-              'deposits/${d['id']}/approvedAt': DateTime.now().millisecondsSinceEpoch,
+              'deposits/${d['id']}/approvedAt': now.millisecondsSinceEpoch,
             };
+
+            // A referral reward is considered only when a single deposit of at least ₹30
+            // is approved. A stable transaction key and the PENDING guard prevent a
+            // second credit for the same referred account.
+            final referral = u['referral'] is Map
+                ? Map<String, dynamic>.from(u['referral'] as Map)
+                : <String, dynamic>{};
+            final referredCode = (referral['code'] ?? '').toString().toUpperCase();
+            final referredStatus = (referral['status'] ?? '').toString().toUpperCase();
+            final rewardStatus = (referral['rewardStatus'] ?? 'PENDING').toString().toUpperCase();
+            final referralOwner = (referral['referrerUid'] ?? '').toString();
+            final qualifies = amt >= 30 &&
+                referredCode == 'SKSAHID' &&
+                referredStatus == 'PENDING' &&
+                rewardStatus == 'PENDING' &&
+                referralOwner.isNotEmpty &&
+                referralOwner != uid &&
+                referralOwner == _superAdminUid;
+
+            if (qualifies) {
+              final referrerRes = await http.get(
+                Uri.parse('$kDbUrl/users/$referralOwner.json?auth=${widget.token}'),
+              ).timeout(const Duration(seconds: 15));
+              if (referrerRes.statusCode != 200 || referrerRes.body.trim() == 'null') {
+                return _msg('Referral owner verify nahi hua; deposit approval roki gayi. Retry karein.');
+              }
+              final referrer = jsonDecode(referrerRes.body) as Map;
+              const reward = 5;
+              final rewardTxnId = 'referral-$uid';
+              patch['users/$referralOwner/wallet'] = _num(referrer['wallet']) + reward;
+              patch['users/$referralOwner/txns/$rewardTxnId'] = {
+                'title': 'Referral Reward',
+                'sub': 'SKSAHID • Referred player ₹30+ deposit approved',
+                'amt': reward,
+                'status': 'CREDITED',
+                'time': dt,
+                'createdAt': now.millisecondsSinceEpoch,
+              };
+              patch['users/$uid/referral/status'] = 'APPROVED';
+              patch['users/$uid/referral/depositStatus'] = 'APPROVED';
+              patch['users/$uid/referral/rewardStatus'] = 'COMPLETED';
+              patch['users/$uid/referral/approvedDepositId'] = d['id'];
+              patch['users/$uid/referral/rewardedAt'] = now.millisecondsSinceEpoch;
+              patch['users/$uid/referral/rewardAmount'] = reward;
+            }
+            Navigator.pop(ctx);
             final res = await http.patch(Uri.parse('$kDbUrl/.json?auth=${widget.token}'), body: jsonEncode(patch));
             if (res.statusCode < 200 || res.statusCode >= 300) return _msg('Deposit approval fail hui. Firebase Rules check karein.');
-            _msg('Approved!'); _sync();
+            _msg(qualifies ? 'Deposit approved • ₹5 referral reward credited to referrer.' : 'Deposit approved!'); _sync();
           }),
           if (isSuperAdmin) IconButton(icon: const Icon(Icons.cancel, color: Colors.redAccent), onPressed: () async { Navigator.pop(ctx); await http.patch(Uri.parse('$kDbUrl/deposits/${d['id']}.json?auth=${widget.token}'), body: jsonEncode({'status': 'REJECTED'})); _sync(); }),
         ])));
