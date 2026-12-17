@@ -328,6 +328,24 @@ class _PlayerEarnPageState extends State<PlayerEarnPage> {
         const SizedBox(height: 7),
         const Text('₹20 cash reward tab milega jab aapka referred friend aapke code se register karke 3 genuine Tapjoy offerwall tasks complete kare. Tapjoy callback abhi connect nahi hai, isliye Admin dashboard par manually verify karke approve karega. Approval se pehle cash credit nahi hota.', style: TextStyle(color: Colors.white, fontSize: 10, height: 1.45)),
         const SizedBox(height: 11),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: (_referralReviewStatus == 'APPROVED' ? green : gold).withOpacity(.10),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: (_referralReviewStatus == 'APPROVED' ? green : gold).withOpacity(.35)),
+          ),
+          child: Text(
+            _referralReviewStatus == 'APPROVED'
+                ? '3/3 Tasks Verified — ₹20 Reward Approved'
+                : _referralReviewStatus == 'PENDING'
+                    ? '3/3 Tasks Completed — Pending Admin Approval'
+                    : 'Tapjoy progress: Not synced yet • Complete 3 genuine offers, then request Admin verification.',
+            style: TextStyle(color: _referralReviewStatus == 'APPROVED' ? green : gold, fontSize: 11, fontWeight: FontWeight.w900),
+          ),
+        ),
+        const SizedBox(height: 11),
         if (_loading)
           const LinearProgressIndicator(minHeight: 2, color: green, backgroundColor: raised)
         else if (_appliedCode.isEmpty) ...[
