@@ -1,7 +1,9 @@
+
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 class PlayerEarnPage extends StatefulWidget {
@@ -14,51 +16,93 @@ class PlayerEarnPage extends StatefulWidget {
 }
 
 class _PlayerEarnPageState extends State<PlayerEarnPage> {
+  static const String referralCode = 'SKSAHID';
+  static const String dbUrl = 'https://sk-esports-live-default-rtdb.asia-southeast1.firebasedatabase.app';
+  static const Color green = Color(0xFF10B981);
+  static const Color gold = Color(0xFFF59E0B);
+  static const Color blue = Color(0xFF38BDF8);
+  static const Color bg = Color(0xFF06090E);
+  static const Color surface = Color(0xFF0D141F);
+  static const Color raised = Color(0xFF131E2E);
+  static const Color border = Color(0xFF1D2F45);
+  static const Color muted = Color(0xFF94A3B8);
+
   int selected = 0;
-  static const referralCode = 'SKSAHID';
-  static const dbUrl = 'https://sk-esports-live-default-rtdb.asia-southeast1.firebasedatabase.app';
+  bool _loading = true, _applyingReferral = false;
+  String _appliedCode = '', _referralStatus = 'NOT_APPLIED';
+  String _depositStatus = 'WAITING_FOR_MINIMUM_30', _rewardStatus = 'PENDING';
   final TextEditingController _referralInput = TextEditingController();
-  bool _loadingReferral = true;
-  bool _applyingReferral = false;
-  String _appliedCode = '';
-  String _referralStatus = 'NOT_APPLIED';
-  String _depositStatus = 'WAITING_FOR_MINIMUM_30';
-  String _rewardStatus = 'PENDING';
+  final Map<String, int> _seconds = {};
+  final Map<String, String> _claimStatus = {};
+  final Map<String, Timer> _timers = {};
+
+  static const List<Map<String, String>> _socialTasks = [
+    {'id': 'telegram', 'title': 'Telegram Community', 'subtitle': '@SK_ESPORTSOFFICIAL', 'url': 'https://t.me/SK_ESPORTSOFFICIAL'},
+    {'id': 'youtube', 'title': 'YouTube Channel', 'subtitle': 'SK Sahid YT', 'url': 'https://youtube.com/@sk_sahidyt'},
+    {'id': 'instagram', 'title': 'Instagram Official', 'subtitle': 'SK Sahid YT 07', 'url': 'https://www.instagram.com/sksahidyt07/'},
+  ];
+  static const List<Map<String, String>> _videoTasks = [
+    {'id': 'm416_clutch', 'title': 'M416 Glacier Clutch Montage', 'url': 'https://youtube.com/@sk_sahidyt'},
+    {'id': 'custom_room', 'title': 'SK ESPORTS Custom Room Highlights', 'url': 'https://youtube.com/@sk_sahidyt'},
+  ];
+
+  String get _dailyKey {
+    final now = DateTime.now().subtract(const Duration(hours: 5));
+    return '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}';
+  }
 
   @override
   void initState() {
     super.initState();
-    _loadReferral();
+    _loadState();
   }
 
   @override
   void dispose() {
+    for (final timer in _timers.values) {
+      timer.cancel();
+    }
     _referralInput.dispose();
     super.dispose();
   }
 
-  Future<void> _loadReferral() async {
+  Future<void> _loadState() async {
     if (widget.uid.isEmpty || widget.token.isEmpty) {
-      if (mounted) setState(() => _loadingReferral = false);
+      if (mounted) setState(() => _loading = false);
       return;
     }
     try {
-      final response = await http.get(Uri.parse('$dbUrl/users/${widget.uid}/referral.json?auth=${widget.token}')).timeout(const Duration(seconds: 15));
-      if (response.statusCode == 200 && response.body.trim() != 'null') {
-        final raw = jsonDecode(response.body);
-        if (raw is Map && mounted) {
-          setState(() {
-            _appliedCode = (raw['code'] ?? '').toString();
-            _referralStatus = (raw['status'] ?? 'PENDING').toString().toUpperCase();
-            _depositStatus = (raw['depositStatus'] ?? 'WAITING_FOR_MINIMUM_30').toString().toUpperCase();
-            _rewardStatus = (raw['rewardStatus'] ?? 'PENDING').toString().toUpperCase();
-          });
+      final results = await Future.wait([
+        http.get(Uri.parse('$dbUrl/users/${widget.uid}/referral.json?auth=${widget.token}')).timeout(const Duration(seconds: 15)),
+        http.get(Uri.parse('$dbUrl/reward_requests/${widget.uid}.json?auth=${widget.token}')).timeout(const Duration(seconds: 15)),
+      ]);
+      final referralResponse = results[0];
+      if (referralResponse.statusCode == 200 && referralResponse.body.trim() != 'null') {
+        final raw = jsonDecode(referralResponse.body);
+        if (raw is Map) {
+          _appliedCode = (raw['code'] ?? '').toString();
+          _referralStatus = (raw['status'] ?? 'PENDING').toString().toUpperCase();
+          _depositStatus = (raw['depositStatus'] ?? 'WAITING_FOR_MINIMUM_30').toString().toUpperCase();
+          _rewardStatus = (raw['rewardStatus'] ?? 'PENDING').toString().toUpperCase();
+        }
+      }
+      final claimsResponse = results[1];
+      if (claimsResponse.statusCode == 200 && claimsResponse.body.trim() != 'null') {
+        final raw = jsonDecode(claimsResponse.body);
+        if (raw is Map) {
+          for (final entry in raw.entries) {
+            if (entry.value is Map) {
+              final request = Map<String, dynamic>.from(entry.value as Map);
+              final taskId = (request['taskId'] ?? '').toString();
+              if (taskId.isNotEmpty) _claimStatus[taskId] = (request['status'] ?? 'PENDING').toString().toUpperCase();
+            }
+          }
         }
       }
     } catch (_) {
-      // A temporary read failure must not alter the player's profile or wallet.
+      // A read failure never changes the player's wallet, profile, or reward status.
     }
-    if (mounted) setState(() => _loadingReferral = false);
+    if (mounted) setState(() => _loading = false);
   }
 
   Future<void> _applyReferral() async {
@@ -67,10 +111,12 @@ class _PlayerEarnPageState extends State<PlayerEarnPage> {
     if (widget.uid.isEmpty || widget.token.isEmpty || widget.referrerUid.isEmpty) {
       return info('Referral service abhi available nahi hai. Thodi der baad try karein.');
     }
-    if (widget.uid == widget.referrerUid) return info('Apna referral code khud apply nahi kar sakte.');
     if (_appliedCode.isNotEmpty) return info('Referral code pehle hi apply ho chuka hai.');
     setState(() => _applyingReferral = true);
     try {
+      final existing = await http.get(Uri.parse('$dbUrl/users/${widget.uid}/referral.json?auth=${widget.token}')).timeout(const Duration(seconds: 15));
+      if (existing.statusCode != 200) throw Exception('Referral status verify nahi hua.');
+      if (existing.body.trim() != 'null') throw Exception('Referral code pehle hi apply ho chuka hai.');
       final referral = <String, dynamic>{
         'code': referralCode,
         'referrerUid': widget.referrerUid,
@@ -81,12 +127,12 @@ class _PlayerEarnPageState extends State<PlayerEarnPage> {
         'rewardAmount': 5,
         'appliedAt': DateTime.now().millisecondsSinceEpoch,
       };
-      final response = await http.patch(
-        Uri.parse('$dbUrl/users/${widget.uid}.json?auth=${widget.token}'),
-        body: jsonEncode({'referral': referral}),
+      final response = await http.put(
+        Uri.parse('$dbUrl/users/${widget.uid}/referral.json?auth=${widget.token}'),
+        body: jsonEncode(referral),
       ).timeout(const Duration(seconds: 20));
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw Exception('Referral code apply nahi hua (HTTP ${response.statusCode}).');
+        throw Exception('Referral code save nahi hua (HTTP ${response.statusCode}).');
       }
       if (!mounted) return;
       setState(() {
@@ -96,7 +142,7 @@ class _PlayerEarnPageState extends State<PlayerEarnPage> {
         _rewardStatus = 'PENDING';
         _referralInput.clear();
       });
-      info('Referral code successfully apply ho gaya.');
+      info('Referral code apply ho gaya. ₹30+ deposit approval ke baad ₹5 reward process hoga.');
     } catch (error) {
       info(error.toString().replaceFirst('Exception: ', ''));
     } finally {
@@ -104,36 +150,91 @@ class _PlayerEarnPageState extends State<PlayerEarnPage> {
     }
   }
 
-  Widget statusPill(String label, String status) {
+  Future<void> _open(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      info('Link open nahi hua. Dobara try karein.');
+    }
+  }
+
+  Future<void> _submitRewardClaim({
+    required String taskId,
+    required String title,
+    required int coins,
+    required String type,
+  }) async {
+    if (widget.uid.isEmpty || widget.token.isEmpty) return info('Reward service available nahi hai.');
+    final requestId = '${taskId}_$_dailyKey';
+    final url = Uri.parse('$dbUrl/reward_requests/${widget.uid}/$requestId.json?auth=${widget.token}');
+    try {
+      final existing = await http.get(url).timeout(const Duration(seconds: 15));
+      if (existing.statusCode != 200) throw Exception('Reward request verify nahi hui.');
+      if (existing.body.trim() != 'null') {
+        final data = jsonDecode(existing.body);
+        final status = data is Map ? (data['status'] ?? 'PENDING').toString().toUpperCase() : 'PENDING';
+        if (mounted) setState(() => _claimStatus[taskId] = status);
+        return info('Is task ki request pehle hi submit ho chuki hai: $status');
+      }
+      final request = {
+        'uid': widget.uid,
+        'taskId': taskId,
+        'title': title,
+        'type': type,
+        'coins': coins,
+        'status': 'PENDING',
+        'createdAt': DateTime.now().millisecondsSinceEpoch,
+        'dailyKey': _dailyKey,
+        'verification': 'ADMIN_REVIEW',
+      };
+      final response = await http.put(url, body: jsonEncode(request)).timeout(const Duration(seconds: 20));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception('Request save nahi hui (HTTP ${response.statusCode}).');
+      }
+      if (mounted) setState(() => _claimStatus[taskId] = 'PENDING');
+      info('Reward request Admin review ke liye Pending mein chali gayi. Coins approval se pehle credit nahi honge.');
+    } catch (error) {
+      info(error.toString().replaceFirst('Exception: ', ''));
+    }
+  }
+
+  void _startTimedTask(String id, int duration) {
+    if (_claimStatus[id] == 'PENDING' || _claimStatus[id] == 'APPROVED') return;
+    if (_timers[id]?.isActive == true) return;
+    setState(() => _seconds[id] = duration);
+    _timers[id]?.cancel();
+    _timers[id] = Timer.periodic(const Duration(seconds: 1), (timer) {
+      final next = (_seconds[id] ?? 0) - 1;
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      setState(() => _seconds[id] = next);
+      if (next <= 0) {
+        timer.cancel();
+        _timers.remove(id);
+      }
+    });
+  }
+
+  Widget _status(String status) {
     final value = status.toUpperCase();
-    final isDone = value == 'COMPLETED' || value == 'APPROVED';
-    final color = isDone ? green : (value == 'REJECTED' ? Colors.redAccent : gold);
-    final display = value == 'WAITING_FOR_MINIMUM_30'
-        ? 'WAITING FOR ₹30'
-        : value.replaceAll('_', ' ');
+    final color = value == 'APPROVED' || value == 'DELIVERED'
+        ? green
+        : value == 'REJECTED'
+            ? Colors.redAccent
+            : gold;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
         color: color.withOpacity(.12),
         borderRadius: BorderRadius.circular(9),
         border: Border.all(color: color.withOpacity(.4)),
       ),
-      child: Text('$label • $display',
-        style: TextStyle(color: color, fontSize: 9, fontWeight: FontWeight.w900)),
+      child: Text(value.replaceAll('_', ' '), style: TextStyle(color: color, fontSize: 9, fontWeight: FontWeight.w900)),
     );
-  }
-  static const green = Color(0xFF10B981);
-  static const gold = Color(0xFFF59E0B);
-  static const bg = Color(0xFF06090E);
-  static const surface = Color(0xFF0D141F);
-  static const raised = Color(0xFF131E2E);
-  static const muted = Color(0xFF94A3B8);
-
-  Future<void> open(String url) async {
-    final uri = Uri.tryParse(url);
-    if (uri != null) {
-      try { await launchUrl(uri, mode: LaunchMode.externalApplication); } catch (_) {}
-    }
   }
 
   void info(String message) {
@@ -144,254 +245,256 @@ class _PlayerEarnPageState extends State<PlayerEarnPage> {
         backgroundColor: raised,
         elevation: 0,
         duration: const Duration(seconds: 3),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: green.withOpacity(.65)),
-        ),
-        content: Text(message, style: const TextStyle(
-          color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: green.withOpacity(.65))),
+        content: Text(message, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
       ));
   }
 
-  Widget heading(String title, String subtitle) => Padding(
-    padding: const EdgeInsets.fromLTRB(2, 18, 2, 10),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: .5)),
-      const SizedBox(height: 3),
-      Text(subtitle, style: const TextStyle(color: muted, fontSize: 11)),
-    ]),
-  );
-
-  Widget panel({required Widget child, EdgeInsets padding = const EdgeInsets.all(14)}) => Container(
+  Widget _panel({required Widget child, EdgeInsets padding = const EdgeInsets.all(14)}) => Container(
     width: double.infinity,
     padding: padding,
-    decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: const Color(0xFF1D2F45))),
+    decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: border)),
     child: child,
   );
 
-  Widget actionTile(IconData icon, String title, String subtitle, String action,
-      VoidCallback onTap, {Color color = green}) => panel(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-    child: Row(children: [
-      Container(width: 42, height: 42, decoration: BoxDecoration(
-        color: color.withOpacity(.13), borderRadius: BorderRadius.circular(12)),
-        child: Icon(icon, color: color)),
-      const SizedBox(width: 11),
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
-        const SizedBox(height: 3),
-        Text(subtitle, style: const TextStyle(color: muted, fontSize: 10)),
-      ])),
-      const SizedBox(width: 5),
-      OutlinedButton(onPressed: onTap, style: OutlinedButton.styleFrom(
-        foregroundColor: color, side: BorderSide(color: color.withOpacity(.5)),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        minimumSize: Size.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-        child: Text(action, style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w900))),
+  Widget _heading(String title, String subtitle) => Padding(
+    padding: const EdgeInsets.fromLTRB(2, 17, 2, 9),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: .5)),
+      const SizedBox(height: 3),
+      Text(subtitle, style: const TextStyle(color: muted, fontSize: 10)),
     ]),
   );
 
-  Widget tasks() => ListView(padding: const EdgeInsets.fromLTRB(14, 2, 14, 20), children: [
-    heading('REFER & EARN', 'Invite friends and grow your SK ESPORTS squad'),
-    panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        const Icon(Icons.confirmation_number_outlined, color: gold, size: 28),
-        const SizedBox(width: 12),
-        const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('YOUR REFERRAL CODE', style: TextStyle(color: muted, fontSize: 9, fontWeight: FontWeight.w800)),
-          SizedBox(height: 4),
-          Text('SKSAHID', style: TextStyle(color: gold, fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
-        ])),
-        IconButton(onPressed: () async {
-          await Clipboard.setData(const ClipboardData(text: referralCode));
-          if (mounted) info('Referral code copied');
-        }, icon: const Icon(Icons.copy, color: green)),
-      ]),
-      const SizedBox(height: 8),
-      const Text('₹5 referral reward • Referred player ke approved deposits total ₹30 ya usse zyada hone par reward release hoga.',
-        style: TextStyle(color: Colors.white, fontSize: 11, height: 1.45, fontWeight: FontWeight.w600)),
-      const SizedBox(height: 12),
-      if (_loadingReferral)
-        const LinearProgressIndicator(minHeight: 2, color: green, backgroundColor: raised)
-      else if (_appliedCode.isEmpty) ...[
-        const Text('HAVE A REFERRAL CODE?', style: TextStyle(color: muted, fontSize: 9, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 7),
-        TextField(
-          controller: _referralInput,
-          textCapitalization: TextCapitalization.characters,
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 1),
-          decoration: InputDecoration(
-            hintText: 'Enter referral code',
-            hintStyle: const TextStyle(color: muted, fontSize: 11),
-            filled: true,
-            fillColor: bg,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
-            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFF1D2F45))),
-            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: green, width: 1.4)),
-          ),
-        ),
-        const SizedBox(height: 9),
-        SizedBox(width: double.infinity, child: ElevatedButton(
-          onPressed: _applyingReferral ? null : _applyReferral,
-          style: ElevatedButton.styleFrom(backgroundColor: green, foregroundColor: bg, padding: const EdgeInsets.symmetric(vertical: 12)),
-          child: _applyingReferral
-              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: bg))
-              : const Text('APPLY REFERRAL CODE', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900)),
-        )),
-        const SizedBox(height: 7),
-        const Text('Code apply ek hi baar ho sakta hai. Apna code khud apply nahi kar sakte.',
-          style: TextStyle(color: muted, fontSize: 9)),
-      ] else ...[
+  Widget _claimButton(String taskId, String title, int coins, String type) {
+    final status = _claimStatus[taskId] ?? '';
+    if (status.isNotEmpty) {
+      return _status(status);
+    }
+    final remaining = _seconds[taskId] ?? 0;
+    if (remaining > 0) {
+      return OutlinedButton(onPressed: null, child: Text('${remaining}s', style: const TextStyle(fontSize: 10)));
+    }
+    return ElevatedButton(
+      onPressed: () => _submitRewardClaim(taskId: taskId, title: title, coins: coins, type: type),
+      style: ElevatedButton.styleFrom(backgroundColor: gold, foregroundColor: bg, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8)),
+      child: const Text('CLAIM REVIEW', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900)),
+    );
+  }
+
+  Widget tasks() => ListView(
+    physics: const BouncingScrollPhysics(),
+    padding: const EdgeInsets.fromLTRB(14, 2, 14, 22),
+    children: [
+      _heading('TAPJOY OFFERWALL', 'Partner offers require verified provider callbacks'),
+      _panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: const [
+          Icon(Icons.local_offer_outlined, color: gold, size: 25),
+          SizedBox(width: 10),
+          Expanded(child: Text('Complete App Quests & Earn Coins', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900))),
+          Text('PARTNER', style: TextStyle(color: gold, fontSize: 9, fontWeight: FontWeight.w900)),
+        ]),
+        const SizedBox(height: 8),
+        const Text('Tapjoy SDK / server callback is not connected yet. No simulated installs or automatic coins are used. Offer rewards will activate only after genuine completion verification.', style: TextStyle(color: muted, fontSize: 10, height: 1.4)),
+      ])),
+      _heading('REFER & EARN SQUAD HUB', '₹5 reward after a referred player makes a ₹30+ approved deposit'),
+      _panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          const Icon(Icons.verified_rounded, color: green, size: 17),
-          const SizedBox(width: 6),
-          Expanded(child: Text('Code $_appliedCode applied successfully', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800))),
-          statusPill('INVITE', _referralStatus),
+          const Icon(Icons.confirmation_number_outlined, color: gold, size: 27),
+          const SizedBox(width: 10),
+          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('YOUR REFERRAL CODE', style: TextStyle(color: muted, fontSize: 9, fontWeight: FontWeight.w800)),
+            SizedBox(height: 4),
+            Text('SKSAHID', style: TextStyle(color: gold, fontSize: 21, fontWeight: FontWeight.w900, letterSpacing: 1.4)),
+          ])),
+          IconButton(onPressed: () async {
+            await Clipboard.setData(const ClipboardData(text: referralCode));
+            if (mounted) info('Referral code copied.');
+          }, icon: const Icon(Icons.copy, color: green)),
         ]),
+        const SizedBox(height: 7),
+        const Text('Reward cash mein credit hota hai. Deposit Admin approve karega tabhi ₹5 process hoga; referral apply karne se balance change nahi hota.', style: TextStyle(color: Colors.white, fontSize: 10, height: 1.45)),
+        const SizedBox(height: 11),
+        if (_loading)
+          const LinearProgressIndicator(minHeight: 2, color: green, backgroundColor: raised)
+        else if (_appliedCode.isEmpty) ...[
+          TextField(
+            controller: _referralInput,
+            textCapitalization: TextCapitalization.characters,
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 1),
+            decoration: const InputDecoration(
+              labelText: 'Enter referral code',
+              filled: true,
+              fillColor: bg,
+              labelStyle: TextStyle(color: muted, fontSize: 11),
+              enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: border)),
+              focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: green)),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(width: double.infinity, child: ElevatedButton(
+            onPressed: _applyingReferral ? null : _applyReferral,
+            style: ElevatedButton.styleFrom(backgroundColor: green, foregroundColor: bg),
+            child: _applyingReferral ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: bg)) : const Text('APPLY REFERRAL CODE'),
+          )),
+        ] else ...[
+          Row(children: [
+            const Icon(Icons.verified_rounded, color: green, size: 17),
+            const SizedBox(width: 6),
+            Expanded(child: Text('Code $_appliedCode applied', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800))),
+            _status(_referralStatus),
+          ]),
+          const SizedBox(height: 8),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            _status(_depositStatus),
+            _status(_rewardStatus),
+          ]),
+          Align(alignment: Alignment.centerRight, child: TextButton.icon(
+            onPressed: _loadState,
+            icon: const Icon(Icons.refresh, size: 14, color: green),
+            label: const Text('REFRESH STATUS', style: TextStyle(color: green, fontSize: 9, fontWeight: FontWeight.w900)),
+          )),
+        ],
+      ])),
+      _heading('OFFICIAL CHANNEL TASKS', 'Open each channel, wait 30 seconds, then request Admin review'),
+      ..._socialTasks.map((task) {
+        final id = 'social_${task['id']}';
+        final remaining = _seconds[id] ?? 0;
+        final status = _claimStatus[id] ?? '';
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: _panel(padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9), child: Row(children: [
+            Icon(task['id'] == 'telegram' ? Icons.send : task['id'] == 'youtube' ? Icons.play_circle_fill : Icons.camera_alt,
+              color: task['id'] == 'telegram' ? blue : task['id'] == 'youtube' ? Colors.redAccent : Colors.pinkAccent),
+            const SizedBox(width: 10),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(task['title']!, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
+              Text(task['subtitle']!, style: const TextStyle(color: muted, fontSize: 9)),
+              const Text('+100 Coins • Manual approval', style: TextStyle(color: gold, fontSize: 9, fontWeight: FontWeight.w800)),
+            ])),
+            if (status.isNotEmpty) _status(status)
+            else if (remaining > 0) OutlinedButton(onPressed: null, child: Text('${remaining}s'))
+            else if (_seconds.containsKey(id)) _claimButton(id, task['title']!, 100, 'SOCIAL_TASK')
+            else OutlinedButton(onPressed: () async {
+              await _open(task['url']!);
+              _startTimedTask(id, 30);
+            }, child: const Text('OPEN')),
+          ])),
+        );
+      }),
+    ],
+  );
+
+  Widget watch() => ListView(
+    physics: const BouncingScrollPhysics(),
+    padding: const EdgeInsets.fromLTRB(14, 2, 14, 22),
+    children: [
+      _heading('7-DAY DAILY STREAK', 'Daily check-in claims are sent to Admin for approval'),
+      _panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: const [
+          Icon(Icons.local_fire_department, color: gold, size: 29),
+          SizedBox(width: 9),
+          Expanded(child: Text('DAILY STREAK REWARD', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13))),
+          Text('+20 COINS', style: TextStyle(color: gold, fontSize: 10, fontWeight: FontWeight.w900)),
+        ]),
+        const SizedBox(height: 8),
+        const Text('Claim requests are unique per day and stay pending until Admin verifies them. A local timer never credits coins.', style: TextStyle(color: muted, fontSize: 10, height: 1.4)),
         const SizedBox(height: 10),
-        Wrap(spacing: 6, runSpacing: 6, children: [
-          statusPill('DEPOSIT', _depositStatus),
-          statusPill('₹5 REWARD', _rewardStatus),
-        ]),
-        const SizedBox(height: 9),
-        const Text('Reward tabhi complete hoga jab referred player ke ₹30+ total deposits admin approve karega. Wallet credit approval ke saath hi process hota hai.',
-          style: TextStyle(color: muted, fontSize: 10, height: 1.4)),
-        Align(alignment: Alignment.centerRight, child: TextButton.icon(
-          onPressed: _loadReferral,
-          icon: const Icon(Icons.refresh, size: 15, color: green),
-          label: const Text('REFRESH STATUS', style: TextStyle(color: green, fontSize: 9, fontWeight: FontWeight.w900)),
-        )),
-      ],
-    ])),
-    heading('OFFICIAL CHANNEL TASKS', 'Visit our official social channels'),
-    actionTile(Icons.send, 'Telegram Community', '@SK_ESPORTSOFFICIAL', 'OPEN',
-      () => open('https://t.me/SK_ESPORTSOFFICIAL'), color: const Color(0xFF38BDF8)),
-    const SizedBox(height: 8),
-    actionTile(Icons.play_circle_fill, 'YouTube Channel', 'SK Sahid YT', 'OPEN',
-      () => open('https://youtube.com/@sk_sahidyt'), color: Colors.redAccent),
-    const SizedBox(height: 8),
-    actionTile(Icons.camera_alt, 'Instagram', 'SK Sahid YT 07', 'OPEN',
-      () => open('https://www.instagram.com/sksahidyt07/'), color: Colors.pinkAccent),
-    heading('MORE WAYS TO EARN', 'Discover partner offers'),
-    actionTile(Icons.local_offer_outlined, 'Tapjoy Offers', 'Explore available app and game offers', 'EXPLORE',
-      () => info('Offerwall connection will be added in the rewards integration.'), color: gold),
-  ]);
-
-  Widget watch() => ListView(padding: const EdgeInsets.fromLTRB(14, 2, 14, 20), children: [
-    heading('DAILY STREAK', 'Keep your streak active every day'),
-    panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        const Icon(Icons.local_fire_department, color: gold, size: 30),
-        const SizedBox(width: 9),
-        const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('7-DAY STREAK', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
-          Text('Daily login rewards', style: TextStyle(color: muted, fontSize: 10)),
-        ])),
-        Text('0 / 7', style: TextStyle(color: gold, fontWeight: FontWeight.w900)),
-      ]),
-      const SizedBox(height: 15),
-      Row(children: List.generate(7, (i) => Expanded(child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 2),
-        padding: const EdgeInsets.symmetric(vertical: 11),
-        decoration: BoxDecoration(color: raised, borderRadius: BorderRadius.circular(9),
-          border: Border.all(color: const Color(0xFF26384B))),
-        child: Column(children: [
-          Icon(i == 6 ? Icons.card_giftcard : Icons.calendar_today,
-            color: i == 6 ? gold : muted, size: 15),
-          const SizedBox(height: 5),
-          Text('D${i + 1}', style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w800)),
-        ]),
-      )))),
-    ])),
-    heading('WATCH & EARN', 'Earn coins from daily reward activities'),
-    panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Container(width: 44, height: 44, decoration: BoxDecoration(
-          color: gold.withOpacity(.13), borderRadius: BorderRadius.circular(13)),
-          child: const Icon(Icons.ondemand_video, color: gold, size: 25)),
-        const SizedBox(width: 11),
-        const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('WATCH A REWARDED AD', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
-          SizedBox(height: 4),
-          Text('+10 coins per ad', style: TextStyle(color: gold, fontWeight: FontWeight.w800, fontSize: 11)),
-        ])),
-        ElevatedButton(onPressed: () => info('Rewarded-ad provider integration is required before coins can be credited.'),
-          style: ElevatedButton.styleFrom(backgroundColor: green, foregroundColor: bg),
-          child: const Text('WATCH AD', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900))),
-      ]),
-      const Divider(height: 22, color: Color(0xFF26384B)),
-      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: const [
-        Text('DAILY LIMIT', style: TextStyle(color: muted, fontSize: 9)),
-        Text('0 / 20 ADS', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900)),
-      ]),
-      const SizedBox(height: 7),
-      ClipRRect(borderRadius: BorderRadius.circular(8), child: const LinearProgressIndicator(
-        value: 0, minHeight: 6, backgroundColor: raised, valueColor: AlwaysStoppedAnimation(green))),
-      const SizedBox(height: 9),
-      const Row(children: [
-        Icon(Icons.refresh, size: 13, color: muted),
-        SizedBox(width: 5),
-        Text('Daily refresh: 5:00 AM', style: TextStyle(color: muted, fontSize: 10)),
-        Spacer(),
-        Icon(Icons.timer_outlined, size: 13, color: muted),
-        SizedBox(width: 4),
-        Text('5s cooldown', style: TextStyle(color: muted, fontSize: 10)),
-      ]),
-    ])),
-    const SizedBox(height: 9),
-    panel(child: Row(children: [
-      Container(width: 44, height: 44, decoration: BoxDecoration(
-        color: green.withOpacity(.13), borderRadius: BorderRadius.circular(13)),
-        child: const Icon(Icons.card_giftcard, color: green, size: 25)),
-      const SizedBox(width: 11),
-      const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('DAILY BONUS CRATE', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
-        SizedBox(height: 4),
-        Text('Bonus coins and daily surprises', style: TextStyle(color: muted, fontSize: 10)),
+        _claimButton('daily_streak', '7-Day Streak Check-In', 20, 'DAILY_STREAK'),
       ])),
-      TextButton(onPressed: () => info('Bonus crate rewards will be enabled with the verified rewards service.'),
-        child: const Text('OPEN', style: TextStyle(color: green, fontWeight: FontWeight.w900))),
-    ])),
-  ]);
-
-  Widget youtube() => ListView(padding: const EdgeInsets.fromLTRB(14, 2, 14, 20), children: [
-    heading('YOUTUBE VIDEO TASKS', 'Watch videos from the official SK Sahid YT channel'),
-    actionTile(Icons.smart_display, 'SK Sahid YT', 'Open the official video channel', 'VIEW VIDEOS',
-      () => open('https://youtube.com/@sk_sahidyt'), color: Colors.redAccent),
-    heading('VIDEO CHALLENGES', 'Your video task list'),
-    panel(child: Row(children: [
-      const Icon(Icons.play_circle_outline, color: Colors.redAccent, size: 30),
-      const SizedBox(width: 11),
-      const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('LATEST VIDEO TASKS', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
-        SizedBox(height: 4),
-        Text('Official video challenges will appear here.', style: TextStyle(color: muted, fontSize: 10)),
+      _heading('WATCH & EARN ADS', 'Rewarded ads require a verified ad network callback'),
+      _panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: const [
+        Row(children: [
+          Icon(Icons.ondemand_video, color: gold, size: 28),
+          SizedBox(width: 10),
+          Expanded(child: Text('WATCH A REWARDED AD', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12))),
+          Text('+10 COINS', style: TextStyle(color: gold, fontWeight: FontWeight.w900, fontSize: 10)),
+        ]),
+        SizedBox(height: 8),
+        Text('Daily limit: 20 ads • Reset: 5:00 AM • Cooldown: 5 seconds. Reward button stays unavailable until a real rewarded-ad provider is connected. Banner/popunder ads are not treated as rewarded ads.', style: TextStyle(color: muted, fontSize: 10, height: 1.45)),
       ])),
-      const Icon(Icons.chevron_right, color: muted),
-    ])),
-  ]);
+      _heading('DAILY BONUS CRATE', 'One pending claim per day'),
+      _panel(child: Row(children: [
+        const Icon(Icons.card_giftcard, color: green, size: 28),
+        const SizedBox(width: 10),
+        const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('DAILY BONUS CRATE', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
+          SizedBox(height: 3),
+          Text('+10 Coins • Admin approval required', style: TextStyle(color: muted, fontSize: 9)),
+        ])),
+        _claimButton('daily_crate', 'Daily Bonus Crate', 10, 'DAILY_CRATE'),
+      ])),
+    ],
+  );
+
+  Widget youtube() => ListView(
+    physics: const BouncingScrollPhysics(),
+    padding: const EdgeInsets.fromLTRB(14, 2, 14, 22),
+    children: [
+      _heading('DAILY YOUTUBE VIDEO TASKS', 'Watch for 15 seconds, then submit a claim for review'),
+      ..._videoTasks.map((task) {
+        final id = 'video_${task['id']}';
+        final remaining = _seconds[id] ?? 0;
+        final status = _claimStatus[id] ?? '';
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 9),
+          child: _panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(Icons.play_circle_fill, color: Colors.redAccent, size: 27),
+              const SizedBox(width: 9),
+              Expanded(child: Text(task['title']!, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 11))),
+              const Text('+60', style: TextStyle(color: gold, fontWeight: FontWeight.w900)),
+            ]),
+            const SizedBox(height: 9),
+            Row(children: [
+              Expanded(child: OutlinedButton(onPressed: () async {
+                await _open(task['url']!);
+                _startTimedTask(id, 15);
+              }, child: const Text('WATCH VIDEO'))),
+              const SizedBox(width: 8),
+              if (status.isNotEmpty) _status(status)
+              else if (remaining > 0) OutlinedButton(onPressed: null, child: Text('${remaining}s'))
+              else if (_seconds.containsKey(id)) _claimButton(id, task['title']!, 60, 'YOUTUBE_TASK')
+              else const Text('15s timer', style: TextStyle(color: muted, fontSize: 9)),
+            ]),
+          ])),
+        );
+      }),
+      _panel(child: const Text('Coins are added only after Admin approval. Opening a video or waiting for a timer is not treated as proof of completion.', style: TextStyle(color: muted, fontSize: 10, height: 1.4))),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
     const labels = ['Tasks', 'Watch & Earn', 'YouTube Video'];
     return Column(children: [
-      Container(width: double.infinity, padding: const EdgeInsets.fromLTRB(16, 16, 16, 13),
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 13),
         decoration: const BoxDecoration(
           gradient: LinearGradient(colors: [Color(0xFF12352B), surface, Color(0xFF12101B)]),
-          border: Border(bottom: BorderSide(color: Color(0xFF1D2F45)))),
+          border: Border(bottom: BorderSide(color: border)),
+        ),
         child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('EARN CENTER', style: TextStyle(color: green, fontSize: 17, fontWeight: FontWeight.w900, letterSpacing: 1)),
           SizedBox(height: 4),
-          Text('Tasks • Daily rewards • Video challenges', style: TextStyle(color: muted, fontSize: 11)),
-        ])),
-      Padding(padding: const EdgeInsets.fromLTRB(8, 9, 8, 4), child: Row(children: List.generate(3, (i) => Expanded(child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 3),
-        child: ChoiceChip(label: SizedBox(width: double.infinity, child: Text(labels[i],
-          textAlign: TextAlign.center, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800))),
-          selected: selected == i, onSelected: (_) => setState(() => selected = i),
-          selectedColor: green.withOpacity(.22), backgroundColor: surface, showCheckmark: false),
-      ))))),
+          Text('Tasks • Daily rewards • Video challenges', style: TextStyle(color: muted, fontSize: 10)),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(8, 9, 8, 4),
+        child: Row(children: List.generate(3, (i) => Expanded(child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          child: ChoiceChip(
+            label: SizedBox(width: double.infinity, child: Text(labels[i], textAlign: TextAlign.center, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800))),
+            selected: selected == i,
+            onSelected: (_) => setState(() => selected = i),
+            selectedColor: green.withOpacity(.22),
+            backgroundColor: surface,
+            showCheckmark: false,
+          ),
+        )))),
+      ),
       Expanded(child: IndexedStack(index: selected, children: [tasks(), watch(), youtube()])),
     ]);
   }
