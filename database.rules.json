@@ -26,6 +26,13 @@
           "$txnId": {
             ".write": "auth != null && (auth.token.email === 'sahidkhanmewati02@gmail.com' || (auth.uid === $uid && !data.exists()))"
           }
+        },
+        "coins": {
+          ".write": "auth != null && (auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val())",
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        },
+        "referral": {
+          ".write": "auth != null && (auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val()) || (auth != null && auth.uid === $uid && !data.exists() && newData.child('code').val() === 'SKSAHID' && newData.child('status').val() === 'PENDING' && newData.child('rewardStatus').val() === 'PENDING' && newData.child('referrerUid').isString() && newData.child('referrerUid').val() !== auth.uid)"
         }
       }
     },
@@ -97,6 +104,30 @@
       "$uid": {
         ".read": "auth != null && (auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val() || auth.uid === $uid)",
         ".write": "auth != null && (auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val())"
+      }
+    },
+    "reward_requests": {
+      "$uid": {
+        ".read": "auth != null && (auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val()) || (auth != null && auth.uid === $uid)",
+        "$requestId": {
+          ".write": "auth != null && (auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val()) || (auth != null && auth.uid === $uid && !data.exists() && newData.child('uid').val() === auth.uid && newData.child('status').val() === 'PENDING')"
+        }
+      }
+    },
+    "redeem_requests": {
+      "$uid": {
+        ".read": "auth != null && (auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val()) || (auth != null && auth.uid === $uid)",
+        "$requestId": {
+          ".write": "auth != null && (auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val()) || (auth != null && auth.uid === $uid && !data.exists() && newData.child('uid').val() === auth.uid && newData.child('status').val() === 'PENDING')"
+        }
+      }
+    },
+    "coin_conversion_requests": {
+      "$uid": {
+        ".read": "auth != null && (auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val()) || (auth != null && auth.uid === $uid)",
+        "$requestId": {
+          ".write": "auth != null && (auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val()) || (auth != null && auth.uid === $uid && !data.exists() && newData.child('uid').val() === auth.uid && newData.child('status').val() === 'PENDING')"
+        }
       }
     }
   }
