@@ -28,9 +28,11 @@ class _PlayerEarnPageState extends State<PlayerEarnPage> {
   static const Color muted = Color(0xFF94A3B8);
 
   int selected = 0;
-  bool _loading = true, _applyingReferral = false;
+  bool _loading = true, _applyingReferral = false, _requestingReferralReview = false;
   String _appliedCode = '', _referralStatus = 'NOT_APPLIED';
-  String _depositStatus = 'WAITING_FOR_MINIMUM_30', _rewardStatus = 'PENDING';
+  String _depositStatus = 'WAITING_FOR_3_TAPJOY_TASKS', _rewardStatus = 'PENDING';
+  String _referralReviewStatus = 'NOT_REQUESTED';
+  String get _myReferralCode => widget.uid.isEmpty ? referralCode : 'SK${widget.uid}';
   final TextEditingController _referralInput = TextEditingController();
   final Map<String, int> _seconds = {};
   final Map<String, String> _claimStatus = {};
@@ -75,6 +77,7 @@ class _PlayerEarnPageState extends State<PlayerEarnPage> {
       final results = await Future.wait([
         http.get(Uri.parse('$dbUrl/users/${widget.uid}/referral.json?auth=${widget.token}')).timeout(const Duration(seconds: 15)),
         http.get(Uri.parse('$dbUrl/reward_requests/${widget.uid}.json?auth=${widget.token}')).timeout(const Duration(seconds: 15)),
+        http.get(Uri.parse('$dbUrl/referral_review_requests/${widget.uid}.json?auth=${widget.token}')).timeout(const Duration(seconds: 15)),
       ]);
       final referralResponse = results[0];
       if (referralResponse.statusCode == 200 && referralResponse.body.trim() != 'null') {
@@ -82,9 +85,14 @@ class _PlayerEarnPageState extends State<PlayerEarnPage> {
         if (raw is Map) {
           _appliedCode = (raw['code'] ?? '').toString();
           _referralStatus = (raw['status'] ?? 'PENDING').toString().toUpperCase();
-          _depositStatus = (raw['depositStatus'] ?? 'WAITING_FOR_MINIMUM_30').toString().toUpperCase();
+          _depositStatus = (raw['depositStatus'] ?? 'WAITING_FOR_3_TAPJOY_TASKS').toString().toUpperCase();
           _rewardStatus = (raw['rewardStatus'] ?? 'PENDING').toString().toUpperCase();
         }
+      }
+      final reviewResponse = results[2];
+      if (reviewResponse.statusCode == 200 && reviewResponse.body.trim() != 'null') {
+        final review = jsonDecode(reviewResponse.body);
+        if (review is Map) _referralReviewStatus = (review['status'] ?? 'PENDING').toString().toUpperCase();
       }
       final claimsResponse = results[1];
       if (claimsResponse.statusCode == 200 && claimsResponse.body.trim() != 'null') {
@@ -107,47 +115,52 @@ class _PlayerEarnPageState extends State<PlayerEarnPage> {
 
   Future<void> _applyReferral() async {
     final code = _referralInput.text.trim().toUpperCase();
-    if (code != referralCode) return info('Valid referral code enter karein.');
-    if (widget.uid.isEmpty || widget.token.isEmpty || widget.referrerUid.isEmpty) {
-      return info('Referral service abhi available nahi hai. Thodi der baad try karein.');
-    }
+    String referrerUid = '';
+    if (code == referralCode) { referrerUid = widget.referrerUid; }
+    else if (code.startsWith('SK') && code.length > 2) { referrerUid = code.substring(2); }
+    if (referrerUid.isEmpty || referrerUid == widget.uid) return info('Valid friend referral code enter karein. Self-referral allowed nahi hai.');
+    if (widget.uid.isEmpty || widget.token.isEmpty) return info('Referral service abhi available nahi hai.');
     if (_appliedCode.isNotEmpty) return info('Referral code pehle hi apply ho chuka hai.');
     setState(() => _applyingReferral = true);
     try {
       final existing = await http.get(Uri.parse('$dbUrl/users/${widget.uid}/referral.json?auth=${widget.token}')).timeout(const Duration(seconds: 15));
       if (existing.statusCode != 200) throw Exception('Referral status verify nahi hua.');
       if (existing.body.trim() != 'null') throw Exception('Referral code pehle hi apply ho chuka hai.');
-      final referral = <String, dynamic>{
-        'code': referralCode,
-        'referrerUid': widget.referrerUid,
-        'status': 'PENDING',
-        'depositStatus': 'WAITING_FOR_MINIMUM_30',
-        'rewardStatus': 'PENDING',
-        'minimumDeposit': 30,
-        'rewardAmount': 5,
-        'appliedAt': DateTime.now().millisecondsSinceEpoch,
-      };
-      final response = await http.put(
-        Uri.parse('$dbUrl/users/${widget.uid}/referral.json?auth=${widget.token}'),
-        body: jsonEncode(referral),
-      ).timeout(const Duration(seconds: 20));
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw Exception('Referral code save nahi hua (HTTP ${response.statusCode}).');
-      }
+      final owner = await http.get(Uri.parse('$dbUrl/users/$referrerUid.json?auth=${widget.token}')).timeout(const Duration(seconds: 15));
+      if (owner.statusCode != 200 || owner.body.trim() == 'null') throw Exception('Referral code owner account nahi mila.');
+      final referral = <String, dynamic>{'code': code, 'referrerUid': referrerUid, 'referredUid': widget.uid, 'status': 'PENDING', 'rewardStatus': 'PENDING', 'tapjoyTasksRequired': 3, 'rewardAmount': 20, 'appliedAt': DateTime.now().millisecondsSinceEpoch, 'source': 'EARN_PAGE'};
+      final response = await http.put(Uri.parse('$dbUrl/users/${widget.uid}/referral.json?auth=${widget.token}'), body: jsonEncode(referral)).timeout(const Duration(seconds: 20));
+      if (response.statusCode < 200 || response.statusCode >= 300) throw Exception('Referral code save nahi hua (HTTP ${response.statusCode}).');
       if (!mounted) return;
-      setState(() {
-        _appliedCode = referralCode;
-        _referralStatus = 'PENDING';
-        _depositStatus = 'WAITING_FOR_MINIMUM_30';
-        _rewardStatus = 'PENDING';
-        _referralInput.clear();
-      });
-      info('Referral code apply ho gaya. ₹30+ deposit approval ke baad ₹5 reward process hoga.');
-    } catch (error) {
-      info(error.toString().replaceFirst('Exception: ', ''));
-    } finally {
-      if (mounted) setState(() => _applyingReferral = false);
-    }
+      setState(() { _appliedCode = code; _referralStatus = 'PENDING'; _depositStatus = 'WAITING_FOR_3_TAPJOY_TASKS'; _rewardStatus = 'PENDING'; _referralInput.clear(); });
+      info('Referral linked. 3 Tapjoy tasks complete karke Admin review request bhejein; approval par ₹20 milega.');
+    } catch (error) { info(error.toString().replaceFirst('Exception: ', '')); }
+    finally { if (mounted) setState(() => _applyingReferral = false); }
+  }
+
+  Future<void> _requestReferralReview() async {
+    if (widget.uid.isEmpty || widget.token.isEmpty || _appliedCode.isEmpty) return info('Referral record nahi mila.');
+    if (_referralReviewStatus == 'PENDING' || _referralReviewStatus == 'APPROVED') return info('Referral review request pehle hi submit ho chuki hai.');
+    final referralRes = await http.get(Uri.parse('$dbUrl/users/${widget.uid}/referral.json?auth=${widget.token}')).timeout(const Duration(seconds: 15));
+    if (referralRes.statusCode != 200 || referralRes.body.trim() == 'null') return info('Referral record verify nahi hua.');
+    final referral = jsonDecode(referralRes.body);
+    if (referral is! Map) return info('Referral record invalid hai.');
+    final referrerUid = (referral['referrerUid'] ?? '').toString();
+    if (referrerUid.isEmpty || referrerUid == widget.uid) return info('Self-referral ya invalid owner detected.');
+    setState(() => _requestingReferralReview = true);
+    try {
+      final url = Uri.parse('$dbUrl/referral_review_requests/${widget.uid}.json?auth=${widget.token}');
+      final existing = await http.get(url).timeout(const Duration(seconds: 15));
+      if (existing.statusCode != 200) throw Exception('Review status read failed.');
+      if (existing.body.trim() != 'null') throw Exception('Review request pehle hi exist karti hai.');
+      final request = {'referredUid': widget.uid, 'referrerUid': referrerUid, 'tasksCompletedClaimed': 3, 'verification': 'MANUAL_TAPJOY_DASHBOARD', 'status': 'PENDING', 'createdAt': DateTime.now().millisecondsSinceEpoch};
+      final saved = await http.put(url, body: jsonEncode(request)).timeout(const Duration(seconds: 20));
+      if (saved.statusCode < 200 || saved.statusCode >= 300) throw Exception('Review request save nahi hui (HTTP ${saved.statusCode}).');
+      if (!mounted) return;
+      setState(() => _referralReviewStatus = 'PENDING');
+      info('3-task review request Admin ko bhej di. Verification ke baad ₹20 approve hoga.');
+    } catch (error) { info(error.toString().replaceFirst('Exception: ', '')); }
+    finally { if (mounted) setState(() => _requestingReferralReview = false); }
   }
 
   Future<void> _open(String url) async {
@@ -297,7 +310,7 @@ class _PlayerEarnPageState extends State<PlayerEarnPage> {
         const SizedBox(height: 8),
         const Text('Tapjoy SDK / server callback is not connected yet. No simulated installs or automatic coins are used. Offer rewards will activate only after genuine completion verification.', style: TextStyle(color: muted, fontSize: 10, height: 1.4)),
       ])),
-      _heading('REFER & EARN SQUAD HUB', '₹5 reward after a referred player makes a ₹30+ approved deposit'),
+      _heading('REFER & EARN SQUAD HUB', 'Friend registers with your code + completes 3 Tapjoy tasks = ₹20 cash reward'),
       _panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           const Icon(Icons.confirmation_number_outlined, color: gold, size: 27),
@@ -305,15 +318,15 @@ class _PlayerEarnPageState extends State<PlayerEarnPage> {
           const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('YOUR REFERRAL CODE', style: TextStyle(color: muted, fontSize: 9, fontWeight: FontWeight.w800)),
             SizedBox(height: 4),
-            Text('SKSAHID', style: TextStyle(color: gold, fontSize: 21, fontWeight: FontWeight.w900, letterSpacing: 1.4)),
+            Text(_myReferralCode, style: TextStyle(color: gold, fontSize: 15, fontWeight: FontWeight.w900, letterSpacing: .5)),
           ])),
           IconButton(onPressed: () async {
-            await Clipboard.setData(const ClipboardData(text: referralCode));
+            await Clipboard.setData(const ClipboardData(text: _myReferralCode));
             if (mounted) info('Referral code copied.');
           }, icon: const Icon(Icons.copy, color: green)),
         ]),
         const SizedBox(height: 7),
-        const Text('Reward cash mein credit hota hai. Deposit Admin approve karega tabhi ₹5 process hoga; referral apply karne se balance change nahi hota.', style: TextStyle(color: Colors.white, fontSize: 10, height: 1.45)),
+        const Text('₹20 cash reward tab milega jab aapka referred friend aapke code se register karke 3 genuine Tapjoy offerwall tasks complete kare. Tapjoy callback abhi connect nahi hai, isliye Admin dashboard par manually verify karke approve karega. Approval se pehle cash credit nahi hota.', style: TextStyle(color: Colors.white, fontSize: 10, height: 1.45)),
         const SizedBox(height: 11),
         if (_loading)
           const LinearProgressIndicator(minHeight: 2, color: green, backgroundColor: raised)
@@ -346,9 +359,13 @@ class _PlayerEarnPageState extends State<PlayerEarnPage> {
           ]),
           const SizedBox(height: 8),
           Wrap(spacing: 6, runSpacing: 6, children: [
-            _status(_depositStatus),
-            _status(_rewardStatus),
+            _status(_referralStatus), _status(_rewardStatus), _status(_referralReviewStatus),
           ]),
+          SizedBox(width: double.infinity, child: ElevatedButton(
+            onPressed: _requestingReferralReview || _referralReviewStatus == 'PENDING' || _referralReviewStatus == 'APPROVED' ? null : _requestReferralReview,
+            style: ElevatedButton.styleFrom(backgroundColor: gold, foregroundColor: bg),
+            child: _requestingReferralReview ? const CircularProgressIndicator(strokeWidth: 2) : const Text('REQUEST 3-TASK ADMIN VERIFICATION'),
+          )),
           Align(alignment: Alignment.centerRight, child: TextButton.icon(
             onPressed: _loadState,
             icon: const Icon(Icons.refresh, size: 14, color: green),

@@ -252,7 +252,8 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   final _name = TextEditingController(),
       _email = TextEditingController(),
-      _pass = TextEditingController();
+      _pass = TextEditingController(),
+      _signupReferralCode = TextEditingController();
   bool _isLogin = true, _showPass = false, _loading = false, _checking = true;
 
   @override
@@ -346,6 +347,33 @@ class _AuthScreenState extends State<AuthScreen> {
     if (verify.statusCode != 200 || verify.body.trim() == 'null') throw Exception('Profile recovery verify nahi hui. Firebase data ko dobara check karein.');
   }
 
+  Future<void> _saveSignupReferral({required String uid, required String token, required String email}) async {
+    final code = _signupReferralCode.text.trim().toUpperCase();
+    if (code.isEmpty) return;
+    String referrerUid = '';
+    if (code == 'SKSAHID') {
+      final configRes = await http.get(Uri.parse('$kDbUrl/config.json?auth=$token')).timeout(const Duration(seconds: 15));
+      if (configRes.statusCode != 200 || configRes.body.trim() == 'null') throw Exception('Referral code owner verify nahi hua.');
+      final config = jsonDecode(configRes.body);
+      final owners = config['referralCodeOwners'];
+      referrerUid = (owners is Map ? (owners['SKSAHID'] ?? config['superAdminUid']) : config['superAdminUid']).toString();
+    } else if (code.startsWith('SK') && code.length > 2) {
+      referrerUid = code.substring(2);
+    }
+    if (referrerUid.isEmpty || referrerUid == uid) throw Exception('Self-referral ya invalid referral owner.');
+    final profileUrl = Uri.parse('$kDbUrl/users/$uid.json?auth=$token');
+    final existing = await http.get(profileUrl).timeout(const Duration(seconds: 15));
+    if (existing.statusCode != 200) throw Exception('Referral profile verify failed (HTTP ${existing.statusCode}).');
+    if (existing.body.trim() != 'null') throw Exception('Existing profile ko overwrite nahi kiya.');
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final profile = <String, dynamic>{
+      'email': email, 'ign': _name.text.trim().isEmpty ? email.split('@').first : _name.text.trim(),
+      'bgmiId': 'Not Set', 'wallet': 0, 'coins': 0,
+      'referral': {'code': code, 'referrerUid': referrerUid, 'referredUid': uid, 'status': 'PENDING', 'rewardStatus': 'PENDING', 'tapjoyTasksRequired': 3, 'rewardAmount': 20, 'appliedAt': now, 'source': 'SIGNUP'},
+    };
+    final saved = await http.put(profileUrl, headers: {'Content-Type': 'application/json'}, body: jsonEncode(profile)).timeout(const Duration(seconds: 20));
+    if (saved.statusCode < 200 || saved.statusCode >= 300) throw Exception('Referral signup record save nahi hua (HTTP ${saved.statusCode}).');
+  }
   Future _submit() async {
     final e = _email.text.trim(), p = _pass.text.trim();
     if (!e.contains('@') || !RegExp(r'^.{6,}$').hasMatch(p)) {
@@ -353,6 +381,10 @@ class _AuthScreenState extends State<AuthScreen> {
     }
     if (!_isLogin && _name.text.trim().isEmpty) {
       return _msg('Apna Naam dalein!');
+    }
+    if (!_isLogin) {
+      final referral = _signupReferralCode.text.trim().toUpperCase();
+      if (referral.isNotEmpty && referral != 'SKSAHID' && !(referral.startsWith('SK') && referral.length > 2)) return _msg('Valid referral code enter karein.');
     }
     setState(() => _loading = true);
     try {
@@ -374,6 +406,7 @@ class _AuthScreenState extends State<AuthScreen> {
         throw Exception(authCode);
       }
       final String uid = data['localId'], token = data['idToken'];
+      if (!_isLogin && _signupReferralCode.text.trim().isNotEmpty) await _saveSignupReferral(uid: uid, token: token, email: e);
       if (_isLogin) {
         // Login requires valid Email + Password only.
         // Keep profile recovery for Auth accounts whose RTDB profile is genuinely missing.
@@ -437,6 +470,8 @@ class _AuthScreenState extends State<AuthScreen> {
                 const SizedBox(height: 14),
                 if (!_isLogin) ...[
                   TextField(controller: _name, decoration: const InputDecoration(labelText: 'Your Name', border: OutlineInputBorder())),
+                  const SizedBox(height: 10),
+                  TextField(controller: _signupReferralCode, textCapitalization: TextCapitalization.characters, decoration: const InputDecoration(labelText: 'Referral Code (Optional)', border: OutlineInputBorder())),
                   const SizedBox(height: 10),
                 ],
                 TextField(controller: _email, decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder())),
@@ -588,7 +623,7 @@ class _HomeScreenState extends State<HomeScreen> {
   DateTime _clock = DateTime.now();
   Timer? _matchTicker;
   List _matches = [], _txns = [], _redeems = [], _deps = [], _withs = [], _users = [], _chatMessages = [], _aboutLinks = [], _matchAccounts = [];
-  List<Map<String, dynamic>> _rewardRequests = [], _redeemRequests = [], _conversionRequests = [];
+  List<Map<String, dynamic>> _rewardRequests = [], _redeemRequests = [], _conversionRequests = [], _referralRequests = [];
   String _rulesText = 'BGMI Level 30+ ID required.\nRoom ID & Password match se 15 minute pehle milega.\nChat mein abuse, spam aur personal details share na karein.\nEntry fee aur withdrawal ke liye sahi UTR/UPI details dein.';
   final _chatC = TextEditingController(), _aboutLinksC = TextEditingController(), _rulesC = TextEditingController();
   final _upiC = TextEditingController(), _qrC = TextEditingController();
@@ -948,10 +983,20 @@ class _HomeScreenState extends State<HomeScreen> {
           _rewardRequests = await loadQueue('reward_requests');
           _redeemRequests = await loadQueue('redeem_requests');
           _conversionRequests = await loadQueue('coin_conversion_requests');
+          final referralRes = await http.get(Uri.parse('$kDbUrl/referral_review_requests.json?auth=$sessionToken')).timeout(const Duration(seconds: 15));
+          if (referralRes.statusCode != 200) throw Exception('Referral review queue read failed (HTTP ${referralRes.statusCode}).');
+          _referralRequests = [];
+          if (referralRes.body.trim() != 'null') {
+            final rawReferrals = jsonDecode(referralRes.body);
+            if (rawReferrals is Map) rawReferrals.forEach((id, value) {
+              if (value is Map && (value['status'] ?? '').toString().toUpperCase() == 'PENDING') _referralRequests.add(<String, dynamic>{'uid': id.toString(), 'id': id.toString(), ...Map<String, dynamic>.from(value)});
+            });
+          }
         } else {
           _rewardRequests = [];
           _redeemRequests = [];
           _conversionRequests = [];
+          _referralRequests = [];
         }
 
         if (isSuperAdmin || _can('players_view')) {
@@ -1548,15 +1593,101 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Widget _adminReferralRequestList() {
+    if (_referralRequests.isEmpty) return const Center(child: Text('No pending referral reviews.'));
+    return ListView.builder(itemCount: _referralRequests.length, itemBuilder: (context, index) {
+      final row = _referralRequests[index];
+      return Card(color: kSurfaceRaised, child: Padding(padding: const EdgeInsets.all(10), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('TAPJOY REFERRAL • MANUAL VERIFICATION', style: TextStyle(color: kGold, fontSize: 10, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 5),
+        Text('Referred UID: ${row['uid']}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+        Text('Referrer UID: ${row['referrerUid'] ?? '-'}', style: const TextStyle(color: kMuted, fontSize: 10)),
+        Text('Tasks claimed: ${row['tasksCompletedClaimed'] ?? 0}/3', style: const TextStyle(color: kMuted, fontSize: 10)),
+        const Text('Tapjoy dashboard par referred UID ke 3 completed offers verify karein. Approve karne par referrer ko ₹20 credit hoga.', style: TextStyle(color: Colors.white, fontSize: 10)),
+        Wrap(spacing: 4, children: [
+          TextButton(onPressed: () => _processReferralReview(row, approve: false), child: const Text('REJECT')),
+          ElevatedButton(onPressed: () async {
+            final ok = await showDialog<bool>(context: context, builder: (confirmCtx) => AlertDialog(
+              title: const Text('Confirm Tapjoy Verification'),
+              content: Text('Kya aapne Tapjoy dashboard mein UID ${row['uid']} ke 3 completed tasks verify kar liye hain? ₹20 referrer wallet mein credit hoga.'),
+              actions: [TextButton(onPressed: () => Navigator.pop(confirmCtx, false), child: const Text('Cancel')), ElevatedButton(onPressed: () => Navigator.pop(confirmCtx, true), child: const Text('Verified • Approve'))],
+            ));
+            if (ok == true) await _processReferralReview(row, approve: true);
+          }, child: const Text('VERIFY & APPROVE')),
+        ]),
+      ])));
+    });
+  }
+
+  Future<void> _processReferralReview(Map<String, dynamic> request, {required bool approve}) async {
+    if (!isSuperAdmin) return _msg('Referral reward approve sirf Super Admin kar sakta hai.');
+    final referredUid = (request['uid'] ?? '').toString();
+    if (referredUid.isEmpty || (request['id'] ?? referredUid).toString() != referredUid) return _msg('Referral review record invalid hai.');
+    try {
+      final reqUrl = Uri.parse('$kDbUrl/referral_review_requests/$referredUid.json?auth=${widget.token}');
+      final reqRes = await http.get(reqUrl).timeout(const Duration(seconds: 15));
+      if (reqRes.statusCode != 200 || reqRes.body.trim() == 'null') return _msg('Referral review request nahi mili.');
+      final liveReq = jsonDecode(reqRes.body);
+      if (liveReq is! Map || (liveReq['status'] ?? '').toString().toUpperCase() != 'PENDING') return _msg('Referral request pehle hi process ho chuki hai.');
+      final referralRes = await http.get(Uri.parse('$kDbUrl/users/$referredUid/referral.json?auth=${widget.token}')).timeout(const Duration(seconds: 15));
+      if (referralRes.statusCode != 200 || referralRes.body.trim() == 'null') return _msg('Referred user ka referral record nahi mila.');
+      final referral = jsonDecode(referralRes.body);
+      if (referral is! Map) return _msg('Referral record invalid hai.');
+      final referrerUid = (referral['referrerUid'] ?? '').toString();
+      final code = (referral['code'] ?? '').toString().toUpperCase();
+      if (referrerUid.isEmpty || referrerUid == referredUid || referrerUid != (liveReq['referrerUid'] ?? '').toString() || (code != 'SKSAHID' && code != 'SK$referrerUid')) return _msg('Self-referral ya referrer/code mismatch detected. Approval roki gayi.');
+      if (_num(liveReq['tasksCompletedClaimed']) < 3) return _msg('3 Tapjoy tasks claim record missing hai.');
+      final rewardStatus = (referral['rewardStatus'] ?? 'PENDING').toString().toUpperCase();
+      if (rewardStatus == 'COMPLETED' || rewardStatus == 'CREDITED') return _msg('Is referred user ka reward pehle hi credit ho chuka hai.');
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      if (!approve) {
+        final rejected = await http.patch(reqUrl, body: jsonEncode({'status': 'REJECTED', 'processedAt': stamp, 'processedBy': widget.uid})).timeout(const Duration(seconds: 20));
+        if (rejected.statusCode < 200 || rejected.statusCode >= 300) return _msg('Referral reject save nahi hua.');
+        await _sync();
+        return _msg('Referral request rejected. Koi wallet credit nahi hua.');
+      }
+      final referrerRes = await http.get(Uri.parse('$kDbUrl/users/$referrerUid.json?auth=${widget.token}')).timeout(const Duration(seconds: 15));
+      if (referrerRes.statusCode != 200 || referrerRes.body.trim() == 'null') return _msg('Actual referrer profile nahi mila; reward credit nahi hua.');
+      final referrer = jsonDecode(referrerRes.body);
+      if (referrer is! Map) return _msg('Referrer profile invalid hai.');
+      final txId = 'referral_$referredUid';
+      final oldTxn = referrer['txns'] is Map ? (referrer['txns'] as Map)[txId] : null;
+      if (oldTxn != null) return _msg('Duplicate referral transaction detected. Second credit blocked.');
+      const reward = 20;
+      final dtNow = DateTime.now();
+      final dt = '${dtNow.day.toString().padLeft(2, '0')}/${dtNow.month.toString().padLeft(2, '0')}/${dtNow.year} ${dtNow.hour.toString().padLeft(2, '0')}:${dtNow.minute.toString().padLeft(2, '0')}';
+      final patch = <String, dynamic>{
+        'users/$referrerUid/wallet': _num(referrer['wallet']) + reward,
+        'users/$referrerUid/txns/$txId': {'title': 'Referral Reward', 'sub': '3 Tapjoy tasks verified • Referred UID: $referredUid', 'amt': reward, 'status': 'CREDITED', 'time': dt, 'createdAt': stamp},
+        'users/$referredUid/referral/status': 'APPROVED',
+        'users/$referredUid/referral/rewardStatus': 'COMPLETED',
+        'users/$referredUid/referral/verifiedTasks': 3,
+        'users/$referredUid/referral/rewardAmount': reward,
+        'users/$referredUid/referral/rewardedAt': stamp,
+        'referral_review_requests/$referredUid/status': 'APPROVED',
+        'referral_review_requests/$referredUid/processedAt': stamp,
+        'referral_review_requests/$referredUid/processedBy': widget.uid,
+        'referral_review_requests/$referredUid/verifiedTasks': 3,
+        'referral_review_requests/$referredUid/rewardAmount': reward,
+      };
+      final saved = await http.patch(Uri.parse('$kDbUrl/.json?auth=${widget.token}'), headers: {'Content-Type': 'application/json'}, body: jsonEncode(patch)).timeout(const Duration(seconds: 25));
+      if (saved.statusCode < 200 || saved.statusCode >= 300) return _msg('Referral approval fail hui (HTTP ${saved.statusCode}); wallet credit nahi hua.');
+      await _sync();
+      _msg('Referral approved • ₹20 actual referrer ke cash wallet mein credit ho gaye.');
+    } catch (error) {
+      _msg('Referral review fail: ${error.toString().replaceFirst('Exception: ', '')}');
+    }
+  }
   Future<void> _showAdminRewardQueues() async {
     if (!isSuperAdmin) return _msg('Reward approval sirf Super Admin kar sakta hai.');
     await showDialog<void>(context: context, builder: (ctx) => DefaultTabController(
-      length: 3,
-      child: AlertDialog(backgroundColor: kSurface, title: const Text('Pending Earn & Redeem Requests'),
+      length: 4,
+      child: AlertDialog(backgroundColor: kSurface, title: const Text('Pending Earn, Referral & Redeem'),
         content: SizedBox(width: double.maxFinite, height: 430, child: Column(children: [
-          const TabBar(tabs: [Tab(text: 'Rewards'), Tab(text: 'Convert'), Tab(text: 'Redeem')]),
+          const TabBar(isScrollable: true, tabs: [Tab(text: 'Rewards'), Tab(text: 'Referrals'), Tab(text: 'Convert'), Tab(text: 'Redeem')]),
           Expanded(child: TabBarView(children: [
             _adminRequestList(_rewardRequests, 'reward_requests'),
+            _adminReferralRequestList(),
             _adminRequestList(_conversionRequests, 'coin_conversion_requests'),
             _adminRequestList(_redeemRequests, 'redeem_requests'),
           ])),
@@ -2452,54 +2583,11 @@ class _HomeScreenState extends State<HomeScreen> {
               'deposits/${d['id']}/approvedAt': now.millisecondsSinceEpoch,
             };
 
-            // A referral reward is considered only when a single deposit of at least ₹30
-            // is approved. A stable transaction key and the PENDING guard prevent a
-            // second credit for the same referred account.
-            final referral = u['referral'] is Map
-                ? Map<String, dynamic>.from(u['referral'] as Map)
-                : <String, dynamic>{};
-            final referredCode = (referral['code'] ?? '').toString().toUpperCase();
-            final referredStatus = (referral['status'] ?? '').toString().toUpperCase();
-            final rewardStatus = (referral['rewardStatus'] ?? 'PENDING').toString().toUpperCase();
-            final referralOwner = (referral['referrerUid'] ?? '').toString();
-            final qualifies = amt >= 30 &&
-                referredCode == 'SKSAHID' &&
-                referredStatus == 'PENDING' &&
-                rewardStatus == 'PENDING' &&
-                referralOwner.isNotEmpty &&
-                referralOwner != uid &&
-                referralOwner == _superAdminUid;
-
-            if (qualifies) {
-              final referrerRes = await http.get(
-                Uri.parse('$kDbUrl/users/$referralOwner.json?auth=${widget.token}'),
-              ).timeout(const Duration(seconds: 15));
-              if (referrerRes.statusCode != 200 || referrerRes.body.trim() == 'null') {
-                return _msg('Referral owner verify nahi hua; deposit approval roki gayi. Retry karein.');
-              }
-              final referrer = jsonDecode(referrerRes.body) as Map;
-              const reward = 5;
-              final rewardTxnId = 'referral_${uid}';
-              patch['users/$referralOwner/wallet'] = _num(referrer['wallet']) + reward;
-              patch['users/$referralOwner/txns/$rewardTxnId'] = {
-                'title': 'Referral Reward',
-                'sub': 'SKSAHID • Referred player ₹30+ deposit approved',
-                'amt': reward,
-                'status': 'CREDITED',
-                'time': dt,
-                'createdAt': now.millisecondsSinceEpoch,
-              };
-              patch['users/$uid/referral/status'] = 'APPROVED';
-              patch['users/$uid/referral/depositStatus'] = 'APPROVED';
-              patch['users/$uid/referral/rewardStatus'] = 'COMPLETED';
-              patch['users/$uid/referral/approvedDepositId'] = d['id'];
-              patch['users/$uid/referral/rewardedAt'] = now.millisecondsSinceEpoch;
-              patch['users/$uid/referral/rewardAmount'] = reward;
-            }
+            // Referral reward is separate from deposits; three Tapjoy completions use manual review.
             Navigator.pop(ctx);
             final res = await http.patch(Uri.parse('$kDbUrl/.json?auth=${widget.token}'), body: jsonEncode(patch));
             if (res.statusCode < 200 || res.statusCode >= 300) return _msg('Deposit approval fail hui. Firebase Rules check karein.');
-            _msg(qualifies ? 'Deposit approved • ₹5 referral reward credited to referrer.' : 'Deposit approved!'); _sync();
+            _msg('Deposit approved! Referral review is a separate process.'); _sync();
           }),
           if (isSuperAdmin) IconButton(icon: const Icon(Icons.cancel, color: Colors.redAccent), onPressed: () async { Navigator.pop(ctx); await http.patch(Uri.parse('$kDbUrl/deposits/${d['id']}.json?auth=${widget.token}'), body: jsonEncode({'status': 'REJECTED'})); _sync(); }),
         ])));
@@ -2721,7 +2809,7 @@ class _HomeScreenState extends State<HomeScreen> {
           if (isSuperAdmin) tile(_quickAction(Icons.admin_panel_settings, 'Co-Admin', _users.where((u) => u['role'] == 'coadmin').length, _showCoAdminDialog)),
           if (_can('deposits_view')) tile(_quickAction(Icons.account_balance_wallet, 'Deposits', _deps.length, _showPendingDepositsDialog)),
           if (_can('withdrawals_view')) tile(_quickAction(Icons.payments, 'Withdrawals', _withs.length, _showPendingWithdrawalsDialog)),
-          if (isSuperAdmin) tile(_quickAction(Icons.redeem, 'Rewards / Redeem', _rewardRequests.length + _redeemRequests.length + _conversionRequests.length, _showAdminRewardQueues)),
+          if (isSuperAdmin) tile(_quickAction(Icons.redeem, 'Rewards / Redeem', _rewardRequests.length + _redeemRequests.length + _conversionRequests.length + _referralRequests.length, _showAdminRewardQueues)),
           if (_can('players_view')) tile(_quickAction(Icons.groups, 'All Players', _users.length, _showAllPlayersDialog)),
           if (_can('matches_manage')) tile(_quickAction(Icons.add, '+ Create', null, _addMatch)),
           if (_can('matches_view')) tile(_quickAction(Icons.check_circle, 'Completed', completed.length, () => _showCompletedMatchesDialog(completed), iconColor: const Color(0xFF10B981), badgeColor: const Color(0xFF10B981))),
