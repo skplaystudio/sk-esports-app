@@ -286,8 +286,23 @@ class _AuthScreenState extends State<AuthScreen> {
     if (mounted) setState(() => _checking = false);
   }
 
-  void _msg(String s) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+  void _msg(String s) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: kSurfaceRaised,
+        elevation: 0,
+        duration: const Duration(seconds: 3),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: kEmerald.withOpacity(.7), width: 1),
+        ),
+        content: Text(s, style: const TextStyle(
+          color: Color(0xFFFFFFFF), fontSize: 13, fontWeight: FontWeight.w700)),
+      ));
+  }
   Future _forgotPass() async {
     final e = _email.text.trim();
     if (!e.contains('@')) return _msg('Pehle upar apna Email dalein!');
@@ -2826,14 +2841,14 @@ class _HomeScreenState extends State<HomeScreen> {
             Expanded(child: SelectableText('Room ID: ${m['rId']}')),
             TextButton.icon(onPressed: () async {
               await Clipboard.setData(ClipboardData(text: '${m['rId'] ?? ''}'));
-              if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('Room ID copied!')));
+              if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, backgroundColor: kSurfaceRaised, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: kEmerald.withOpacity(.7))), content: const Text('Room ID copied!', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700))));
             }, icon: const Icon(Icons.copy, size: 16), label: const Text('Copy')),
           ]),
           Row(children: [
             Expanded(child: SelectableText('Password: ${m['rPass']}')),
             TextButton.icon(onPressed: () async {
               await Clipboard.setData(ClipboardData(text: '${m['rPass'] ?? ''}'));
-              if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('Password copied!')));
+              if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, backgroundColor: kSurfaceRaised, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: kEmerald.withOpacity(.7))), content: const Text('Password copied!', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700))));
             }, icon: const Icon(Icons.copy, size: 16), label: const Text('Copy')),
           ]),
         ]),
@@ -4147,7 +4162,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
       ])),
-      const PlayerEarnPage(),
+      PlayerEarnPage(uid: widget.uid, token: widget.token, referrerUid: _superAdminUid),
       _walletPage(),
       ListView(padding: const EdgeInsets.fromLTRB(14, 14, 14, 24), children: [
         Container(
