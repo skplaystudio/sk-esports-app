@@ -522,7 +522,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String _joinAdUrl = 'https://example.com', _roomAdUrl = 'https://example.com';
   String _promoImageUrl = '', _promoClickUrl = '';
   String _adsterraBannerCode = '';
-  bool _promoEnabled = false, _autoBannerAdEnabled = true;
+  bool _promoEnabled = false, _autoBannerAdEnabled = true, _bannerEnabled = false;
   bool _loading = true;
   String _superAdminUid = '';
   DateTime _clock = DateTime.now();
@@ -738,6 +738,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _promoEnabled = c['promoEnabled'] == true;
         _adsterraBannerCode = c['adsterraBannerCode']?.toString() ?? '';
         _autoBannerAdEnabled = c['autoBannerAdEnabled'] != false;
+        _bannerEnabled = c['bannerEnabled'] == true;
         _adsterraBannerCodeController.text = _adsterraBannerCode;
         _superAdminUid = '${c['superAdminUid'] ?? ''}';
         _joinAdUrlController.text = _joinAdUrl;
@@ -1415,12 +1416,12 @@ class _HomeScreenState extends State<HomeScreen> {
         ))),
       ] else if(_earnTab==1)...[
         Container(padding:const EdgeInsets.all(15),decoration:BoxDecoration(color:const Color(0xFF0D141F),borderRadius:BorderRadius.circular(15),border:Border.all(color:const Color(0xFF1D2F45))),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          const Row(children:[Icon(Icons.play_circle_fill,color:Color(0xFF10B981)),SizedBox(width:8),Text('UNITY REWARDED ADS',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w900))]),
-          const SizedBox(height:8),Text(_unityStatus,style:const TextStyle(color:Color(0xFF94A3B8),fontSize:11)),
+          const Row(children:[Icon(Icons.play_circle_fill,color:Color(0xFF10B981)),SizedBox(width:8),Text('WATCH ADS & EARN COINS',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w900))]),
+          if (kDebugMode) ...[const SizedBox(height:8),Text(_unityStatus,style:const TextStyle(color:Color(0xFF94A3B8),fontSize:11))],
           const SizedBox(height:10),
-          SizedBox(width:double.infinity,child:ElevatedButton.icon(onPressed:_unityLoading?null:_showUnityRewarded,icon:const Icon(Icons.play_arrow),label:Text(_unityLoading?'LOADING...':'WATCH REWARDED AD'),style:ElevatedButton.styleFrom(backgroundColor:const Color(0xFF10B981),foregroundColor:Colors.black))),
-          Text('Daily limit: ${cap.toInt()} ads • Cooldown: ${cooldown.toInt()}s • Game ID: 800451347',style:const TextStyle(color:Color(0xFF94A3B8),fontSize:10)),
-          const SizedBox(height:8),const Text('Reward confirmation is handled by the secure reward service.',style:TextStyle(color:Color(0xFF94A3B8),fontSize:11)),
+          SizedBox(width:double.infinity,child:ElevatedButton.icon(onPressed:_unityLoading?null:_showUnityRewarded,icon:const Icon(Icons.play_arrow),label:Text(_unityLoading?'LOADING...':'WATCH ADS & EARN COINS'),style:ElevatedButton.styleFrom(backgroundColor:const Color(0xFF10B981),foregroundColor:Colors.black))),
+          if (kDebugMode) Text('Daily limit: ${cap.toInt()} ads • Cooldown: ${cooldown.toInt()}s • Game ID: 800451347 • ${_unityStatus}',style:const TextStyle(color:Color(0xFF94A3B8),fontSize:10)),
+
         ])),
       ] else ...[
         if(_youtubeTasks.isEmpty) const Text('No active YouTube video tasks. Admin can publish a daily video in Links & Ads.',style:TextStyle(color:Color(0xFF94A3B8)))
@@ -3823,7 +3824,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget build(BuildContext context) {
     final showPromo = _promoEnabled && _promoImageUrl.isNotEmpty;
-    final showAutoAd = _autoBannerAdEnabled && _adsterraBannerCode.trim().isNotEmpty;
+    final showAutoAd = _bannerEnabled && _autoBannerAdEnabled && _adsterraBannerCode.trim().isNotEmpty;
     final showBanner = showPromo;
     // Restore Super Admin dashboard shortcuts above Matches; Co-Admin tools stay in Admin tab.
     final showSuperAdminShortcuts = false;
@@ -3897,14 +3898,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                     ),
                   ),
-                  if (_can('matches_manage'))
-                    IconButton(
-                      icon: const Icon(Icons.delete, color: Colors.redAccent),
-                      onPressed: () async {
-                        await http.delete(Uri.parse('$kDbUrl/matches/${m['id']}.json?auth=${widget.token}'));
-                        _sync();
-                      },
-                    ),
+
                 ]),
                 const SizedBox(height: 10),
                 Row(children: [
@@ -3912,10 +3906,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(width: 7),
                   Expanded(child: _matchStat('PER KILL', '₹${m['kill'] ?? 0}', const Color(0xFF10B981))),
                   const SizedBox(width: 7),
-                  Expanded(child: _matchStat('ENTRY FEE', '₹${m['fee'] ?? 0}', const Color(0xFF38BDF8))),
+                  Expanded(child: _matchStat('WINNER BONUS', '₹${m['winnerBonus'] ?? m['win'] ?? 0}', const Color(0xFF38BDF8))),
                 ]),
                 const SizedBox(height: 8),
-                Text('MATCH TIME  •  ${_smartMatchTime(m)}     WIN BONUS  •  ₹${m['win'] ?? 0}', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10, fontWeight: FontWeight.w600)),
+                Text('MATCH TIME  •  ${_smartMatchTime(m)}', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10, fontWeight: FontWeight.w600)),
                 if (_isMatchCompleted(m)) ...[
                   const SizedBox(height: 5),
                   Row(children: [
@@ -3924,61 +3918,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     Text('${_matchPlayerCount(m)}/${_num(m['slots'])} Players', style: const TextStyle(color: Colors.grey, fontSize: 11)),
                   ]),
                 ],
-                Text('Join: ${_isMatchCompleted(m) ? 'COMPLETED' : (closed ? 'CLOSED' : 'OPEN')} • Room: ${m['hold'] == true ? 'HOLD' : (roomReady ? 'RELEASED' : '15 min before match')}', style: const TextStyle(fontSize: 11, color: Colors.amber)),
-                if (joined || isAdmin) ...[
-                  const SizedBox(height: 8),
-                  if (isSuperAdmin) ...[
-                  Wrap(
-                    spacing: 7,
-                    runSpacing: 7,
-                    children: [
-                      OutlinedButton(
-                        onPressed: () => _showPlayers(m),
-                        style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7), minimumSize: Size.zero),
-                        child: const Text('Players', style: TextStyle(color: Color(0xFFF59E0B), fontSize: 12)),
-                      ),
-                      if (_can('matches_manage')) OutlinedButton.icon(
-                        onPressed: () => _editRoom(m),
-                        icon: const Icon(Icons.vpn_key, size: 14),
-                        label: const Text('Room ID / Pass', style: TextStyle(fontSize: 11)),
-                      ),
-                      if (_can('matches_manage')) OutlinedButton.icon(
-                        onPressed: () => _editMatchTiming(m),
-                        icon: const Icon(Icons.edit_calendar, size: 14),
-                        label: const Text('Edit Start Time', style: TextStyle(fontSize: 11)),
-                      ),
-                      if (_can('matches_manage')) OutlinedButton.icon(
-                        onPressed: () => _toggleMatchHold(m),
-                        icon: Icon(m['hold'] == true ? Icons.play_arrow : Icons.pause, size: 14),
-                        label: Text(m['hold'] == true ? 'Resume Match' : 'Hold Match', style: const TextStyle(fontSize: 11)),
-                      ),
-                      if (_can('voting_manage')) OutlinedButton.icon(
-                        onPressed: () => _configureMatchVotingAdmins(m),
-                        icon: const Icon(Icons.how_to_vote, size: 14),
-                        label: Text(m['adminSelectionEnabled'] == true ? 'Edit Voting Admins' : 'Set Voting Admins', style: const TextStyle(fontSize: 11)),
-                      ),
-                      if (_can('voting_view') || _can('matches_view'))
-                        OutlinedButton(onPressed: () => _showAdminSelectionLeaderboard(m), child: const Text('Admin Picks', style: TextStyle(fontSize: 11))),
-                      if (_can('matches_manage') && !_isMatchCompleted(m))
-                        OutlinedButton(
-                          onPressed: () => _markMatchCompleted(m),
-                          style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFF10B981)),
-                          child: const Text('Complete', style: TextStyle(fontSize: 11)),
-                        ),
-                      OutlinedButton.icon(
-                        onPressed: () => _showMatchHisaab(m),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF10B981),
-                          side: const BorderSide(color: Color(0xFF10B981)),
-                        ),
-                        icon: const Icon(Icons.account_balance_wallet, size: 14),
-                        label: const Text('₹ Hisaab', style: TextStyle(fontSize: 11)),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  ],
-                ],
+                Text('Join: ${_isMatchCompleted(m) ? 'COMPLETED' : (closed ? 'CLOSED' : 'OPEN')} • Room: ${roomReady ? 'RELEASED' : '15 min before match'}', style: const TextStyle(fontSize: 11, color: Colors.amber)),
+                const SizedBox(height:8),
+                Align(alignment:Alignment.centerLeft,child:TextButton.icon(
+                  onPressed:()=>_showPlayers(m),
+                  icon:const Icon(Icons.groups_outlined,size:16),
+                  label:const Text('Players'),
+                )),
+
                 Row(
                   children: [
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -4000,8 +3947,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       label: const Text('ROOM ID & PASS\n(NO AD)', textAlign: TextAlign.center, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900)),
                     ) else ElevatedButton(
                       style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFF59E0B), foregroundColor: Colors.black),
-                      onPressed: (isFull || closed || isSuperAdmin) ? null : () => _startJoinAd(m),
-                      child: Text(closed ? 'CLOSED' : (isFull ? 'FULL' : (isSuperAdmin ? 'ADMIN' : 'JOIN ₹${m['fee']}')), style: const TextStyle(fontWeight: FontWeight.w900)),
+                      onPressed: (isFull || closed) ? null : () => _startJoinAd(m),
+                      child: Text(closed ? 'CLOSED' : (isFull ? 'FULL' : 'JOIN ₹${m['fee']}'), style: const TextStyle(fontWeight: FontWeight.w900)),
                     ),
                   ],
                 ),
