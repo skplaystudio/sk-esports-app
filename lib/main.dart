@@ -508,7 +508,9 @@ class _HomeScreenState extends State<HomeScreen> {
     'chat_moderate': 'Chat • Pin and delete messages',
   };
   bool _can(String key) => isSuperAdmin || (_isCoAdmin && _adminPermissions[key] == true);
-  int _tab = 0, _wallet = 0;
+  int _tab = 0, _wallet = 0, _coins = 0;
+  int _earnTab = 0;
+  String _matchFilter = 'All';
   final Set<String> _demoTasksCompleted = <String>{};
   String _ign = 'Player', _bgmiId = 'Not Set', _upiId = 'skesports@upi', _qrUrl = '';
   String _joinAdUrl = 'https://example.com', _roomAdUrl = 'https://example.com';
@@ -723,6 +725,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _ign = d['ign'] ?? 'SK_Player';
         _bgmiId = d['bgmiId'] ?? 'Not Set';
         _wallet = _num(d['wallet']);
+        _coins = _num(d['coins']);
         _isCoAdmin = !isSuperAdmin && d['role'] == 'coadmin';
         if (_isCoAdmin) {
           _permissionLoadError = '';
@@ -1251,69 +1254,144 @@ class _HomeScreenState extends State<HomeScreen> {
 
 
 
+  Widget _headerPill(IconData icon, String value, Color accent) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+    decoration: BoxDecoration(color: const Color(0xFF131E2E), borderRadius: BorderRadius.circular(10), border: Border.all(color: const Color(0xFF1D2F45))),
+    child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 13, color: accent), const SizedBox(width: 4), Text(value, style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w900))]),
+  );
+
+  Widget _matchStat(String label, String value, Color accent) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+    decoration: BoxDecoration(color: const Color(0xFF131E2E), borderRadius: BorderRadius.circular(10), border: Border.all(color: const Color(0xFF1D2F45))),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(label, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 8, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 4), Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: accent, fontSize: 14, fontWeight: FontWeight.w900)),
+    ]),
+  );
+
   Widget _earnPage() {
-    const demoTasks = <Map<String, String>>[
-      {'id': 'youtube', 'title': 'Visit SK Sahid YouTube', 'subtitle': 'YouTube task UI testing'},
-      {'id': 'instagram', 'title': 'Visit Instagram Page', 'subtitle': 'Social task UI testing'},
-      {'id': 'telegram', 'title': 'Join Telegram Community', 'subtitle': 'Community task UI testing'},
-      {'id': 'video', 'title': 'Watch Demo Video', 'subtitle': 'Video task UI testing'},
-      {'id': 'daily', 'title': 'Daily Check-in', 'subtitle': 'Daily task UI testing'},
+    const tabs = ['Tasks', 'Watch & Earn', 'YouTube Video'];
+    final sets = <List<Map<String,String>>>[
+      [
+        {'id':'offer_a','title':'Testing Task 01','subtitle':'Dummy offer card • UI testing','icon':'task'},
+        {'id':'offer_b','title':'Testing Task 02','subtitle':'Dummy offer card • UI testing','icon':'gift'},
+        {'id':'offer_c','title':'Testing Task 03','subtitle':'Dummy offer card • UI testing','icon':'task'},
+      ],
+      [
+        {'id':'watch_a','title':'Watch & Earn Preview','subtitle':'Ad network integration pending','icon':'play'},
+        {'id':'streak_a','title':'7-Day Streak Preview','subtitle':'Streak UI preview only','icon':'calendar'},
+        {'id':'bonus_a','title':'Daily Bonus Crate Preview','subtitle':'No real reward in testing mode','icon':'gift'},
+      ],
+      [
+        {'id':'video_a','title':'Daily Video Task Preview','subtitle':'YouTube task UI testing only','icon':'video'},
+        {'id':'video_b','title':'Watch SK ESPORTS Video','subtitle':'Video network integration pending','icon':'youtube'},
+      ],
     ];
+    IconData taskIcon(String key) {
+      switch (key) {
+        case 'gift': return Icons.card_giftcard;
+        case 'play': return Icons.play_circle_fill;
+        case 'calendar': return Icons.calendar_month;
+        case 'video': return Icons.ondemand_video;
+        case 'youtube': return Icons.smart_display;
+        default: return Icons.task_alt;
+      }
+    }
+    Widget taskCard(Map<String,String> task) {
+      final done = _demoTasksCompleted.contains(task['id']);
+      return Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        decoration: BoxDecoration(color: const Color(0xFF0D141F), border: Border.all(color: const Color(0xFF1D2F45)), borderRadius: BorderRadius.circular(15)),
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          leading: Container(width: 42, height: 42, decoration: BoxDecoration(color: const Color(0xFF38BDF8).withOpacity(.12), borderRadius: BorderRadius.circular(12)), child: Icon(taskIcon(task['icon']!), color: const Color(0xFF38BDF8))),
+          title: Text(task['title']!, style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white)),
+          subtitle: Padding(padding: const EdgeInsets.only(top: 4), child: Text('${task['subtitle']} • No payout', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11))),
+          trailing: TextButton(onPressed: done ? null : () => setState(() => _demoTasksCompleted.add(task['id']!)), child: Text(done ? 'TESTED' : 'TEST', style: const TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.bold))),
+        ),
+      );
+    }
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 20),
       children: [
-        Card(
-          color: const Color(0xFF131E2E),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
+        Container(
+          padding: const EdgeInsets.all(15),
+          decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF102A29), Color(0xFF131E2E)]), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF1D4B45))),
+          child: Row(children: const [
+            Icon(Icons.workspace_premium, color: Color(0xFFF59E0B), size: 28), SizedBox(width: 12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('SK ESPORTS EARN CENTER', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: .4)),
+              SizedBox(height: 4), Text('Tasks • Watch & Earn • YouTube Video', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11)),
+            ])),
+          ]),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(5),
+          decoration: BoxDecoration(color: const Color(0xFF0D141F), border: Border.all(color: const Color(0xFF1D2F45)), borderRadius: BorderRadius.circular(13)),
+          child: Row(children: List.generate(tabs.length, (i) => Expanded(child: InkWell(
+            borderRadius: BorderRadius.circular(10), onTap: () => setState(() => _earnTab = i),
+            child: AnimatedContainer(duration: const Duration(milliseconds: 180), padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 3),
+              decoration: BoxDecoration(color: _earnTab == i ? const Color(0xFF10B981).withOpacity(.16) : Colors.transparent, borderRadius: BorderRadius.circular(10)),
+              child: Text(tabs[i], textAlign: TextAlign.center, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: _earnTab == i ? const Color(0xFF10B981) : const Color(0xFF94A3B8))),
+            ),
+          )))),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: const Color(0xFF131E2E), borderRadius: BorderRadius.circular(15), border: Border.all(color: const Color(0xFF1D2F45))),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: const [
+            Icon(Icons.science_outlined, color: Color(0xFFF59E0B)), SizedBox(width: 10),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('TESTING MODE', style: TextStyle(color: Color(0xFFF59E0B), fontWeight: FontWeight.w900, letterSpacing: .5)),
+              SizedBox(height: 5),
+              Text('Tapjoy removed. Ye dummy tasks sirf UI testing ke liye hain. Kisi task se Cash, Coins ya Firebase wallet mein reward credit nahi hota.', style: TextStyle(color: Color(0xFFCBD5E1), fontSize: 12, height: 1.45)),
+            ])),
+          ]),
+        ),
+        const SizedBox(height: 12),
+        if (_earnTab == 0) ...[
+          Container(
+            padding: const EdgeInsets.all(15),
+            decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF123B35), Color(0xFF0D141F)]), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF1D4B45))),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: const [
-                Icon(Icons.science_outlined, color: Color(0xFFF59E0B)),
-                SizedBox(width: 8),
-                Text('TESTING MODE', style: TextStyle(color: Color(0xFFF59E0B), fontWeight: FontWeight.bold)),
+              Row(children: const [Icon(Icons.people_alt, color: Color(0xFF10B981)), SizedBox(width: 8), Text('REFER & EARN', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900))]),
+              const SizedBox(height: 12),
+              Row(children: [
+                Expanded(child: Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: Colors.black.withOpacity(.22), borderRadius: BorderRadius.circular(10)), child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('YOUR REFERRAL CODE', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 9, fontWeight: FontWeight.bold)),
+                  SizedBox(height: 4), Text('SKSAHID', style: TextStyle(color: Color(0xFFF59E0B), fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: 1.4)),
+                ]))),
+                const SizedBox(width: 8),
+                ElevatedButton.icon(onPressed: () async { await Clipboard.setData(const ClipboardData(text: 'SKSAHID')); if (mounted) _msg('Referral code copied!'); }, icon: const Icon(Icons.copy, size: 15), label: const Text('COPY'), style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981), foregroundColor: Colors.black)),
               ]),
               const SizedBox(height: 8),
-              const Text(
-                'Abhi dummy tasks se Earn Center ka design aur buttons test ho rahe hain. Ye real offers nahi hain aur in par koi Cash/Coins reward nahi milega.',
-                style: TextStyle(color: Colors.white70, height: 1.4),
-              ),
+              const Text('Referral rewards activate after the verified task network is connected. No sample referral payout is displayed.', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11)),
             ]),
           ),
-        ),
-        const SizedBox(height: 10),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: const [
-              Text('REFER & EARN', style: TextStyle(color: Color(0xFFF59E0B), fontWeight: FontWeight.bold)),
-              SizedBox(height: 6),
-              Text('Referral code: SKSAHID', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              SizedBox(height: 4),
-              Text('Referral rewards provider integration ke baad activate honge. Abhi koi referral payout process nahi hota.', style: TextStyle(color: Colors.white70, fontSize: 12)),
-            ]),
-          ),
-        ),
-        const SizedBox(height: 8),
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 8),
-          child: Text('DUMMY TASKS', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF38BDF8))),
-        ),
-        ...demoTasks.map((task) {
-          final done = _demoTasksCompleted.contains(task['id']);
-          return Card(
-            child: ListTile(
-              leading: Icon(done ? Icons.check_circle : Icons.task_alt, color: done ? const Color(0xFF10B981) : const Color(0xFF38BDF8)),
-              title: Text(task['title']!, style: const TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: Text('${task['subtitle']} • Demo only • No payout', style: const TextStyle(color: Colors.white60, fontSize: 11)),
-              trailing: TextButton(
-                onPressed: done ? null : () => setState(() => _demoTasksCompleted.add(task['id']!)),
-                child: Text(done ? 'TESTED' : 'TEST', style: const TextStyle(fontWeight: FontWeight.bold)),
-              ),
-            ),
-          );
-        }),
-        const SizedBox(height: 10),
-        const Text('Task network baad mein integrate kiya jayega. Dummy task status sirf is app session mein rehta hai.', style: TextStyle(color: Colors.white54, fontSize: 11)),
+          const SizedBox(height: 14),
+          const Text('TESTING TASKS', style: TextStyle(color: Color(0xFF38BDF8), fontWeight: FontWeight.w900, letterSpacing: .6)),
+          const SizedBox(height: 9), ...sets[0].map(taskCard),
+          const SizedBox(height: 6),
+          const Text('OFFICIAL CHANNEL TASKS', style: TextStyle(color: Color(0xFF38BDF8), fontWeight: FontWeight.w900, letterSpacing: .6)),
+          const SizedBox(height: 9),
+          ...[
+            {'id':'channel_telegram','title':'Join Telegram Community','subtitle':'SK ESPORTS Official channel','icon':'task'},
+            {'id':'channel_youtube','title':'Subscribe YouTube','subtitle':'SK Sahid YT','icon':'youtube'},
+            {'id':'channel_instagram','title':'Follow Instagram','subtitle':'SK Sahid YT 07','icon':'task'},
+          ].map(taskCard),
+        ] else if (_earnTab == 1) ...[
+          Container(padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: const Color(0xFF0D141F), borderRadius: BorderRadius.circular(15), border: Border.all(color: const Color(0xFF1D2F45))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: const [Icon(Icons.local_fire_department, color: Color(0xFFF59E0B)), SizedBox(width: 8), Text('7-DAY STREAK', style: TextStyle(fontWeight: FontWeight.w900, color: Colors.white))]),
+            const SizedBox(height: 12),
+            Row(children: List.generate(7, (i) => Expanded(child: Container(margin: const EdgeInsets.symmetric(horizontal: 2), padding: const EdgeInsets.symmetric(vertical: 10), decoration: BoxDecoration(color: i < 2 ? const Color(0xFF10B981).withOpacity(.17) : const Color(0xFF131E2E), borderRadius: BorderRadius.circular(8), border: Border.all(color: i < 2 ? const Color(0xFF10B981) : const Color(0xFF1D2F45))), child: Column(children: [Text('D${i+1}', style: const TextStyle(fontSize: 9, color: Color(0xFF94A3B8))), Icon(i < 2 ? Icons.check_circle : Icons.lock_clock, size: 14, color: i < 2 ? const Color(0xFF10B981) : const Color(0xFF64748B))]))))),
+            const SizedBox(height: 8), const Text('Preview only • streak rewards are disabled during testing.', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11)),
+          ])),
+          const SizedBox(height: 12), ...sets[1].map(taskCard),
+        ] else ...[
+          ...sets[2].map(taskCard),
+        ],
       ],
     );
   }
@@ -3742,11 +3820,35 @@ class _HomeScreenState extends State<HomeScreen> {
     // Restore Super Admin dashboard shortcuts above Matches; Co-Admin tools stay in Admin tab.
     final showSuperAdminShortcuts = false;
     final leadingItems = (showBanner ? 1 : 0) + (showSuperAdminShortcuts ? 1 : 0);
+    final visibleMatches = _matches.where((match) {
+      final mode = (match['mode'] ?? '').toString().toLowerCase();
+      if (_matchFilter == 'Squad') return mode.contains('squad');
+      if (_matchFilter == 'Duo') return mode.contains('duo');
+      if (_matchFilter == 'TDM') return mode.contains('tdm');
+      if (_matchFilter == 'Free') return _num(match['fee']) == 0 || mode.contains('free');
+      return true;
+    }).toList();
     final pages = [
       Column(children: [
+        Padding(padding: const EdgeInsets.fromLTRB(12, 12, 12, 7), child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 350),
+          child: Container(key: ValueKey(_clock.second ~/ 3), width: double.infinity, padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF123B35), Color(0xFF131E2E), Color(0xFF17243A)]), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF1D4B45))),
+            child: Row(children: [const Icon(Icons.sports_esports, color: Color(0xFFF59E0B), size: 30), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(['PLAY • COMPETE • WIN','ZERO-AD ROOM ACCESS','WELCOME TO SK ESPORTS'][(_clock.second ~/ 3) % 3], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: .6)),
+              const SizedBox(height: 4), const Text('BGMI CUSTOM LOBBIES', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10, letterSpacing: 1.1)),
+            ]))]),
+          ),
+        )),
+        SizedBox(height: 43, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: ['All','Squad','Duo','TDM','Free'].map((filter) => Padding(padding: const EdgeInsets.only(right: 7), child: ChoiceChip(
+          label: Text(filter == 'All' ? 'All Lobbies' : filter == 'Free' ? 'Free Scrims' : filter), selected: _matchFilter == filter,
+          onSelected: (_) => setState(() => _matchFilter = filter), selectedColor: const Color(0xFF10B981).withOpacity(.18), backgroundColor: const Color(0xFF0D141F),
+          side: BorderSide(color: _matchFilter == filter ? const Color(0xFF10B981) : const Color(0xFF1D2F45)),
+          labelStyle: TextStyle(color: _matchFilter == filter ? const Color(0xFF10B981) : const Color(0xFF94A3B8), fontSize: 11, fontWeight: FontWeight.bold),
+        ))).toList())),
         Expanded(child: ListView.builder(
         padding: const EdgeInsets.all(12),
-        itemCount: _matches.length + leadingItems,
+        itemCount: visibleMatches.length + leadingItems,
         itemBuilder: (_, i) {
           if (showSuperAdminShortcuts && i == (showPromo ? 1 : 0)) {
             return _adminQuickActions();
@@ -3770,7 +3872,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             );
           }
-          final m = _matches[i - leadingItems],
+          final m = visibleMatches[i - leadingItems],
               joined = m['isJoined'] == true,
               isFull = _matchPlayerCount(m) >= _num(m['slots']),
               closed = _matchClosed(m),
@@ -3796,10 +3898,16 @@ class _HomeScreenState extends State<HomeScreen> {
                       },
                     ),
                 ]),
-                Text(
-                  'Time: ${_smartMatchTime(m)} | Entry: ₹${m['fee']} | Kill: ₹${m['kill']} | Win: ₹${m['win']}',
-                  style: const TextStyle(color: Colors.grey, fontSize: 12),
-                ),
+                const SizedBox(height: 10),
+                Row(children: [
+                  Expanded(child: _matchStat('PRIZE POOL', '₹${m['prize'] ?? m['prizePool'] ?? 0}', const Color(0xFFF59E0B))),
+                  const SizedBox(width: 7),
+                  Expanded(child: _matchStat('PER KILL', '₹${m['kill'] ?? 0}', const Color(0xFF10B981))),
+                  const SizedBox(width: 7),
+                  Expanded(child: _matchStat('ENTRY FEE', '₹${m['fee'] ?? 0}', const Color(0xFF38BDF8))),
+                ]),
+                const SizedBox(height: 8),
+                Text('MATCH TIME  •  ${_smartMatchTime(m)}     WIN BONUS  •  ₹${m['win'] ?? 0}', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10, fontWeight: FontWeight.w600)),
                 if (_isMatchCompleted(m)) ...[
                   const SizedBox(height: 5),
                   Row(children: [
@@ -4059,39 +4167,28 @@ class _HomeScreenState extends State<HomeScreen> {
     // Admin and chat destinations are intentionally not exposed in this player build.
     final navPages = [pages[0], _earnPage(), pages[1], pages[2]];
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF0D141F),
-        title: const Text('SK ESPORTS', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF59E0B))),
-        actions: [
-          IconButton(icon: const Icon(Icons.refresh), onPressed: _sync),
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Center(
-              child: InkWell(
-                borderRadius: BorderRadius.circular(18),
-                onTap: () {
-                  Navigator.push(context, MaterialPageRoute<void>(builder: (_) => Scaffold(
-                    appBar: AppBar(
-                      title: const Text('My Wallet & Earnings'),
-                      backgroundColor: const Color(0xFF0D141F),
-                    ),
-                    body: pages[1],
-                  )));
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.account_balance_wallet, color: Color(0xFF10B981), size: 18), const SizedBox(width: 4), Text('₹$_wallet', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF10B981), fontSize: 17))]),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+      appBar: PreferredSize(preferredSize: const Size.fromHeight(76), child: Container(
+        decoration: const BoxDecoration(color: Color(0xFF0D141F), border: Border(bottom: BorderSide(color: Color(0xFF1D2F45)))),
+        child: SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(14, 8, 10, 8), child: Row(children: [
+          Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: const [
+            Text('SK ESPORTS', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900, letterSpacing: .8)),
+            SizedBox(height: 3), Row(children: [Icon(Icons.verified, color: Color(0xFF10B981), size: 12), SizedBox(width: 4), Text('BGMI  •  LVL 30+ VERIFIED', style: TextStyle(color: Color(0xFF10B981), fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: .5))]),
+          ])),
+          _headerPill(Icons.monetization_on, '$_coins', const Color(0xFFF59E0B)), const SizedBox(width: 6),
+          _headerPill(Icons.account_balance_wallet, '₹$_wallet', const Color(0xFF10B981)),
+          IconButton(icon: const Icon(Icons.notifications_none, color: Color(0xFF94A3B8)), onPressed: _sync, tooltip: 'Refresh'),
+        ]))),
+      )),
       body: _loading ? const Center(child: CircularProgressIndicator()) : navPages[_tab],
       bottomNavigationBar: BottomNavigationBar(
         type: BottomNavigationBarType.fixed,
+        backgroundColor: const Color(0xFF0D141F),
+        elevation: 12,
         currentIndex: _tab,
-        selectedItemColor: const Color(0xFFF59E0B),
+        selectedItemColor: const Color(0xFF10B981),
+        unselectedItemColor: const Color(0xFF64748B),
+        selectedLabelStyle: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800),
+        unselectedLabelStyle: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
         onTap: (i) => setState(() => _tab = i),
         items: const [
           BottomNavigationBarItem(icon: Icon(Icons.gamepad), label: 'Matches'),
