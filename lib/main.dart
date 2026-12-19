@@ -767,7 +767,9 @@ class _HomeScreenState extends State<HomeScreen> {
         final d = jsonDecode(profileBody);
         _ign = d['ign'] ?? 'SK_Player';
         _bgmiId = d['bgmiId'] ?? 'Not Set';
-        _realName = d['realName'] ?? ''; _gender = d['gender'] ?? 'Prefer not to say';\n        _upiId = d['upiId'] ?? ''; _payoutType = d['payoutType'] ?? 'UPI';\n        _payoutHolder = d['payoutHolder'] ?? ''; _payoutAccount = d['payoutAccount'] ?? ''; _payoutIfsc = d['payoutIfsc'] ?? '';
+        _realName = d['realName'] ?? ''; _gender = d['gender'] ?? 'Prefer not to say';
+        _upiId = d['upiId'] ?? ''; _payoutType = d['payoutType'] ?? 'UPI';
+        _payoutHolder = d['payoutHolder'] ?? ''; _payoutAccount = d['payoutAccount'] ?? ''; _payoutIfsc = d['payoutIfsc'] ?? '';
         _wallet = _num(d['wallet']);
         _coins = _num(d['coins']);
         _isCoAdmin = !isSuperAdmin && d['role'] == 'coadmin';
@@ -3451,7 +3453,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final r=await http.patch(Uri.parse('$kDbUrl/.json?auth=${widget.token}'),body:jsonEncode(patch)).timeout(const Duration(seconds:20));
       if(r.statusCode<200||r.statusCode>=300)return _msg('Withdrawal save/deduction failed (HTTP ${r.statusCode}).');
       if(mounted)setState(()=>_wallet=balance-amount);if(ctx.mounted)Navigator.pop(ctx);_msg('₹$amount withdrawal pending. Payout details request ke saath save hain.');
-    },child:const Text('Withdraw'))]));
+    },child:const Text('Withdraw'))])));
   }
 
   void _editRoom(Map m) {
