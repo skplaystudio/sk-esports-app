@@ -3845,6 +3845,52 @@ class _HomeScreenState extends State<HomeScreen> {
           },
           child: const Text('Logout', style: TextStyle(color: Colors.redAccent)),
         ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  final uri = Uri.parse('https://skplaystudio.github.io/sk-play-studio/privacy.html');
+                  try {
+                    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+                    if (!opened && mounted) _msg('Privacy Policy browser mein open nahi hua.');
+                  } catch (_) {
+                    if (mounted) _msg('Privacy Policy open nahi ho paya. Please try again.');
+                  }
+                },
+                icon: const Icon(Icons.privacy_tip_outlined, size: 16),
+                label: const Text('Privacy Policy', maxLines: 1, overflow: TextOverflow.ellipsis),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF10B981),
+                  side: const BorderSide(color: Color(0xFF1D2F45)),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  final uri = Uri.parse('https://skplaystudio.github.io/sk-play-studio/terms.html');
+                  try {
+                    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+                    if (!opened && mounted) _msg('Terms & Conditions browser mein open nahi hua.');
+                  } catch (_) {
+                    if (mounted) _msg('Terms & Conditions open nahi ho paya. Please try again.');
+                  }
+                },
+                icon: const Icon(Icons.description_outlined, size: 16),
+                label: const Text('Terms & Conditions', maxLines: 1, overflow: TextOverflow.ellipsis),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF38BDF8),
+                  side: const BorderSide(color: Color(0xFF1D2F45)),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                ),
+              ),
+            ),
+          ],
+        ),
 
       ]),
       _chatPage(),
