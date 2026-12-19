@@ -3972,19 +3972,28 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ],
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    Text('${_matchPlayerCount(m)}/${m['slots']} Joined', style: const TextStyle(color: Colors.grey, fontSize: 11)),
-                    const SizedBox(width: 8),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: joined ? const Color(0xFF10B981) : const Color(0xFFF59E0B),
-                      ),
-                      onPressed: (joined || isFull || closed || isSuperAdmin) ? null : () => _startJoinAd(m),
-                      child: Text(
-                        joined ? 'JOINED ✓${_slotNumberFor(m, widget.uid) > 0 ? '  •  SLOT #${_slotNumberFor(m, widget.uid)}' : ''}' : (closed ? 'CLOSED' : (isFull ? 'FULL' : (isSuperAdmin ? 'SUPER ADMIN' : 'Join ₹${m['fee']}'))),
-                        style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
-                      ),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('${_matchPlayerCount(m)}/${m['slots']} SLOTS FILLED', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 9, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 5),
+                      ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(
+                        minHeight: 6,
+                        value: _num(m['slots']) <= 0 ? 0 : (_matchPlayerCount(m) / _num(m['slots'])).clamp(0.0, 1.0),
+                        backgroundColor: const Color(0xFF1D2F45),
+                        valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF10B981)),
+                      )),
+                      if (joined && _slotNumberFor(m, widget.uid) > 0) Padding(padding: const EdgeInsets.only(top: 4), child: Text('YOUR SLOT #${_slotNumberFor(m, widget.uid)}', style: const TextStyle(color: Color(0xFF10B981), fontSize: 9, fontWeight: FontWeight.bold))),
+                    ])),
+                    const SizedBox(width: 10),
+                    if (joined) ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981), foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10)),
+                      onPressed: () => _showRoomAfterAd(m),
+                      icon: const Icon(Icons.vpn_key, size: 15),
+                      label: const Text('ROOM ID & PASS\n(NO AD)', textAlign: TextAlign.center, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900)),
+                    ) else ElevatedButton(
+                      style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFF59E0B), foregroundColor: Colors.black),
+                      onPressed: (isFull || closed || isSuperAdmin) ? null : () => _startJoinAd(m),
+                      child: Text(closed ? 'CLOSED' : (isFull ? 'FULL' : (isSuperAdmin ? 'ADMIN' : 'JOIN ₹${m['fee']}')), style: const TextStyle(fontWeight: FontWeight.w900)),
                     ),
                   ],
                 ),
