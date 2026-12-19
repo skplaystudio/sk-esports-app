@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:unity_ads_plugin/unity_ads_plugin.dart';
 
 
 const String kApiKey = 'AIzaSyDdXPfU6_RkgFXyq58nUeEFIQI3JI_nVf0';
@@ -510,6 +511,10 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _can(String key) => isSuperAdmin || (_isCoAdmin && _adminPermissions[key] == true);
   int _tab = 0, _wallet = 0, _coins = 0;
   int _earnTab = 0;
+  Map<String,dynamic> _adsConfig = {};
+  List<Map<String,dynamic>> _youtubeTasks = [];
+  bool _unityReady = false, _unityInitStarted = false, _unityLoading = false;
+  String _unityStatus = 'Unity Ads configuration loading';
   String _matchFilter = 'All';
   final Set<String> _demoTasksCompleted = <String>{};
   String _ign = 'Player', _bgmiId = 'Not Set', _upiId = 'skesports@upi', _qrUrl = '';
@@ -670,6 +675,43 @@ class _HomeScreenState extends State<HomeScreen> {
     if (save.statusCode < 200 || save.statusCode >= 300) throw Exception('Missing profile create reject HTTP ${save.statusCode}: ${save.body}. Existing data overwrite nahi hua.');
     final verify = await http.get(profileUrl).timeout(const Duration(seconds: 20));
     if (verify.statusCode != 200 || verify.body.trim() == 'null') throw Exception('Profile recovery verify failed HTTP ${verify.statusCode}: ${verify.body}');
+  }
+
+
+  void _initializeUnityAds() {
+    if (_unityInitStarted || _adsConfig['provider'] != 'unity' || _adsConfig['gameId']?.toString() != '800451347') return;
+    if (_adsConfig['rewardedEnabled'] != true && _adsConfig['interstitialEnabled'] != true) return;
+    _unityInitStarted = true;
+    UnityAds.init(
+      gameId: '800451347',
+      testMode: false,
+      onComplete: () { if (mounted) setState(() { _unityReady = true; _unityStatus = 'Unity Ads ready'; }); },
+      onFailed: (error, message) { if (mounted) setState(() { _unityReady = false; _unityStatus = 'Unity Ads unavailable'; }); },
+    );
+  }
+
+  Future<void> _showUnityRewarded() async {
+    final placement = (_adsConfig['rewardedPlacementId'] ?? '').toString().trim();
+    if (_adsConfig['rewardedEnabled'] != true || placement.isEmpty) return _msg('Rewarded Ads disabled or Placement ID missing.');
+    if (!_unityReady) return _msg(_unityStatus);
+    if (_unityLoading) return;
+    setState(() { _unityLoading = true; _unityStatus = 'Loading rewarded ad...'; });
+    UnityAds.load(
+      placementId: placement,
+      onComplete: (loaded) {
+        if (!mounted) return;
+        UnityAds.showVideoAd(
+          placementId: loaded,
+          onSkipped: (_) { if (mounted) setState(() { _unityLoading = false; _unityStatus = 'Ad skipped • no reward'; }); },
+          onComplete: (_) {
+            if (mounted) setState(() { _unityLoading = false; _unityStatus = 'Ad completed • server verification pending'; });
+            if (mounted) _msg('Ad completed. Wallet credit is locked until server-side verification is configured.');
+          },
+          onFailed: (_, error, message) { if (mounted) setState(() { _unityLoading = false; _unityStatus = 'Ad failed'; }); },
+        );
+      },
+      onFailed: (_, error, message) { if (mounted) setState(() { _unityLoading = false; _unityStatus = 'Ad load failed'; }); },
+    );
   }
 
   Future _sync() async {
@@ -854,6 +896,9 @@ class _HomeScreenState extends State<HomeScreen> {
       final cfgRes = await http.get(Uri.parse('$kDbUrl/config.json?auth=${sessionToken}'));
       if (cfgRes.statusCode == 200 && cfgRes.body != 'null') {
         final cfg = jsonDecode(cfgRes.body);
+        _adsConfig = cfg['ads'] is Map ? Map<String,dynamic>.from(cfg['ads']) : <String,dynamic>{};
+        _youtubeTasks = cfg['youtubeTasks'] is List ? (cfg['youtubeTasks'] as List).whereType<Map>().map((x)=>Map<String,dynamic>.from(x)).where((x)=>x['enabled']==true).toList() : <Map<String,dynamic>>[];
+        _initializeUnityAds();
         _aboutLinks = cfg['aboutLinks'] is List ? List.from(cfg['aboutLinks']) : [{'label':'Support DM','url':'https://t.me/SK_EsportsSupport'},{'label':'Official Telegram','url':'https://t.me/SK_ESPORTSOFFICIAL'},{'label':'YouTube - SK Sahid YT','url':'https://youtube.com/@sk_sahidyt'},{'label':'Instagram','url':'https://www.instagram.com/'}];
         _rulesText = cfg['rulesText']?.toString() ?? _rulesText;
       } else if (_aboutLinks.isEmpty) {
@@ -1421,6 +1466,24 @@ class _HomeScreenState extends State<HomeScreen> {
             {'id':'channel_instagram','title':'Follow Instagram','subtitle':'SK Sahid YT 07','icon':'task'},
           ].map(taskCard),
         ] else if (_earnTab == 1) ...[
+          Container(
+            padding: const EdgeInsets.all(15),
+            decoration: BoxDecoration(color: const Color(0xFF0D141F), borderRadius: BorderRadius.circular(15), border: Border.all(color: const Color(0xFF1D2F45))),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('UNITY REWARDED ADS', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 8),
+              Text(_unityStatus, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11)),
+              const SizedBox(height: 8),
+              SizedBox(width: double.infinity, child: ElevatedButton(
+                onPressed: _unityLoading ? null : _showUnityRewarded,
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981), foregroundColor: Colors.black),
+                child: Text(_unityLoading ? 'LOADING...' : 'WATCH REWARDED AD'),
+              )),
+              Text('Game ID 800451347 • Daily cap: \${_num(_adsConfig['dailyCap'])} • Cooldown: \${_num(_adsConfig['cooldownSeconds'])}s', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
+              const Text('Skipped ads never earn. Completed ads are not credited until server verification is connected.', style: TextStyle(color: Colors.white54, fontSize: 10)),
+            ]),
+          ),
+
           Container(padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: const Color(0xFF0D141F), borderRadius: BorderRadius.circular(15), border: Border.all(color: const Color(0xFF1D2F45))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: const [Icon(Icons.local_fire_department, color: Color(0xFFF59E0B)), SizedBox(width: 8), Text('7-DAY STREAK', style: TextStyle(fontWeight: FontWeight.w900, color: Colors.white))]),
             const SizedBox(height: 12),
@@ -1429,7 +1492,21 @@ class _HomeScreenState extends State<HomeScreen> {
           ])),
           const SizedBox(height: 12), ...sets[1].map(taskCard),
         ] else ...[
-          ...sets[2].map(taskCard),
+          if (_youtubeTasks.isEmpty)
+            const Padding(padding: EdgeInsets.all(12), child: Text('No active YouTube video tasks. Admin can publish a daily video in Links & Ads.', style: TextStyle(color: Color(0xFF94A3B8)))),
+          ..._youtubeTasks.map((task) => Card(
+            color: const Color(0xFF0D141F),
+            child: ListTile(
+              leading: const Icon(Icons.smart_display, color: Color(0xFFFF5252), size: 30),
+              title: Text((task['title'] ?? 'Daily Video').toString()),
+              subtitle: Text('Reward: \${_num(task['rewardCoins'])} coins • verification pending', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11)),
+              trailing: TextButton(onPressed: () async {
+                final uri = Uri.tryParse((task['url'] ?? '').toString());
+                if (uri != null && uri.scheme == 'https') await launchUrl(uri, mode: LaunchMode.externalApplication);
+              }, child: const Text('WATCH')),
+            ),
+          )),
+          const Text('No wallet credit until watch verification and duplicate-claim protection are provided server-side.', style: TextStyle(color: Colors.white54, fontSize: 10)),
         ],
       ],
     );
