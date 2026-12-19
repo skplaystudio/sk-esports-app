@@ -1254,6 +1254,45 @@ class _HomeScreenState extends State<HomeScreen> {
 
 
 
+  Widget _profileLine(String label, String value, IconData icon) => Row(children: [
+    Icon(icon, size: 16, color: const Color(0xFF38BDF8)), const SizedBox(width: 9),
+    Text('$label  ', style: const TextStyle(color: Color(0xFF64748B), fontSize: 9, fontWeight: FontWeight.w900)),
+    Expanded(child: Text(value, style: const TextStyle(color: Color(0xFFE2E8F0), fontSize: 12, fontWeight: FontWeight.w600))),
+  ]);
+
+  Future<void> _editPlayerProfile() async {
+    final nameController = TextEditingController(text: _ign);
+    final bgmiController = TextEditingController(text: _bgmiId == 'Not Set' ? '' : _bgmiId);
+    final saved = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
+      backgroundColor: const Color(0xFF0D141F),
+      title: const Text('Edit Profile & BGMI ID'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: nameController, maxLength: 24, decoration: const InputDecoration(labelText: 'Player Name', prefixIcon: Icon(Icons.person_outline))),
+        const SizedBox(height: 8),
+        TextField(controller: bgmiController, keyboardType: TextInputType.number, maxLength: 20, decoration: const InputDecoration(labelText: 'BGMI ID', prefixIcon: Icon(Icons.sports_esports))),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+        ElevatedButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Save Profile')),
+      ],
+    ));
+    if (saved == true) {
+      final name = nameController.text.trim();
+      final bgmi = bgmiController.text.trim();
+      if (name.isEmpty) {
+        _msg('Player name empty nahi ho sakta.');
+      } else {
+        try {
+          final response = await http.patch(Uri.parse('$kDbUrl/users/${widget.uid}.json?auth=${widget.token}'), body: jsonEncode({'ign': name, 'bgmiId': bgmi.isEmpty ? 'Not Set' : bgmi}));
+          if (response.statusCode < 200 || response.statusCode >= 300) throw Exception('Profile update failed (HTTP ${response.statusCode}).');
+          if (mounted) setState(() { _ign = name; _bgmiId = bgmi.isEmpty ? 'Not Set' : bgmi; });
+          _msg('Profile updated successfully.');
+        } catch (e) { _msg(e.toString().replaceAll('Exception: ', '')); }
+      }
+    }
+    nameController.dispose(); bgmiController.dispose();
+  }
+
   Widget _headerPill(IconData icon, String value, Color accent) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
     decoration: BoxDecoration(color: const Color(0xFF131E2E), borderRadius: BorderRadius.circular(10), border: Border.all(color: const Color(0xFF1D2F45))),
@@ -4018,7 +4057,25 @@ class _HomeScreenState extends State<HomeScreen> {
       ]),
       _walletPage(),
       ListView(padding: const EdgeInsets.all(16), children: [
-        Card(child: ListTile(title: Text(_ign), subtitle: Text('BGMI ID: $_bgmiId\n${widget.email}\nAccount Access: ${isSuperAdmin ? 'SUPER ADMIN' : (_isCoAdmin ? 'CO-ADMIN' : 'PLAYER')}'))),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF132A2A), Color(0xFF0D141F)]), borderRadius: BorderRadius.circular(17), border: Border.all(color: const Color(0xFF1D4B45))),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Container(width: 54, height: 54, decoration: BoxDecoration(color: const Color(0xFF10B981).withOpacity(.15), borderRadius: BorderRadius.circular(16)), child: const Icon(Icons.person, color: Color(0xFF10B981), size: 30)),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(_ign, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 4), const Text('LVL 30+ • VERIFIED PLAYER', style: TextStyle(color: Color(0xFF10B981), fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: .5)),
+              ])),
+              IconButton(onPressed: _editPlayerProfile, icon: const Icon(Icons.edit_outlined, color: Color(0xFFF59E0B)), tooltip: 'Edit Profile & BGMI ID'),
+            ]),
+            const Divider(color: Color(0xFF1D2F45), height: 22),
+            _profileLine('BGMI ID', _bgmiId, Icons.sports_esports),
+            const SizedBox(height: 9), _profileLine('EMAIL', widget.email, Icons.mail_outline),
+            const SizedBox(height: 9), _profileLine('ACCOUNT', isSuperAdmin ? 'SUPER ADMIN' : (_isCoAdmin ? 'CO-ADMIN' : 'PLAYER'), Icons.verified_user_outlined),
+          ]),
+        ),
 
         Card(child: Padding(padding: const EdgeInsets.all(14), child: Text('RULES:\n$_rulesText'))),
         ..._aboutLinks.map((link) => Padding(padding: const EdgeInsets.only(bottom: 7), child: OutlinedButton.icon(onPressed: () async { final uri = Uri.tryParse(link['url'].toString()); if (uri != null && !await launchUrl(uri, mode: LaunchMode.externalApplication)) { await Clipboard.setData(ClipboardData(text: link['url'].toString())); _msg('Link copied!'); } }, icon: const Icon(Icons.open_in_new), label: Text(link['label'].toString())))),
