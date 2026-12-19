@@ -1420,14 +1420,14 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height:8),Text(_unityStatus,style:const TextStyle(color:Color(0xFF94A3B8),fontSize:11)),
           const SizedBox(height:10),
           SizedBox(width:double.infinity,child:ElevatedButton.icon(onPressed:_unityLoading?null:_showUnityRewarded,icon:const Icon(Icons.play_arrow),label:Text(_unityLoading?'LOADING...':'WATCH REWARDED AD'),style:ElevatedButton.styleFrom(backgroundColor:const Color(0xFF10B981),foregroundColor:Colors.black))),
-          Text('Daily limit: \${cap.toInt()} ads • Cooldown: \${cooldown.toInt()}s • Game ID: 800451347',style:const TextStyle(color:Color(0xFF94A3B8),fontSize:10)),
+          Text('Daily limit: ${cap.toInt()} ads • Cooldown: ${cooldown.toInt()}s • Game ID: 800451347',style:const TextStyle(color:Color(0xFF94A3B8),fontSize:10)),
           const SizedBox(height:8),const Text('Reward confirmation is handled by the secure reward service.',style:TextStyle(color:Color(0xFF94A3B8),fontSize:11)),
         ])),
       ] else ...[
         if(_youtubeTasks.isEmpty) const Text('No active YouTube video tasks. Admin can publish a daily video in Links & Ads.',style:TextStyle(color:Color(0xFF94A3B8)))
         else ..._youtubeTasks.map((task)=>Container(margin:const EdgeInsets.only(bottom:9),decoration:BoxDecoration(color:const Color(0xFF0D141F),borderRadius:BorderRadius.circular(14),border:Border.all(color:const Color(0xFF1D2F45))),child:ListTile(
           leading:const Icon(Icons.smart_display,color:Color(0xFFFF5252),size:30),title:Text((task['title']??'Daily Video').toString(),style:const TextStyle(color:Colors.white)),
-          subtitle:Text('Reward: \${_num(task['rewardCoins'])} coins',style:const TextStyle(color:Color(0xFF94A3B8),fontSize:11)),
+          subtitle:Text('Reward: ${_num(task["rewardCoins"])} coins',style:const TextStyle(color:Color(0xFF94A3B8),fontSize:11)),
           trailing:TextButton(onPressed:() async{final uri=Uri.tryParse((task['url']??'').toString());if(uri!=null&&uri.scheme=='https')await launchUrl(uri,mode:LaunchMode.externalApplication);},child:const Text('WATCH')),
         ))),
       ],
