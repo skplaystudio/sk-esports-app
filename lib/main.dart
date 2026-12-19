@@ -1479,7 +1479,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981), foregroundColor: Colors.black),
                 child: Text(_unityLoading ? 'LOADING...' : 'WATCH REWARDED AD'),
               )),
-              Text('Game ID 800451347 • Daily cap: \${_num(_adsConfig['dailyCap'])} • Cooldown: \${_num(_adsConfig['cooldownSeconds'])}s', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
+              Text('Game ID 800451347 • Daily cap: ${_num(_adsConfig['dailyCap'])} • Cooldown: ${_num(_adsConfig['cooldownSeconds'])}s', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
               const Text('Skipped ads never earn. Completed ads are not credited until server verification is connected.', style: TextStyle(color: Colors.white54, fontSize: 10)),
             ]),
           ),
@@ -1499,7 +1499,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: ListTile(
               leading: const Icon(Icons.smart_display, color: Color(0xFFFF5252), size: 30),
               title: Text((task['title'] ?? 'Daily Video').toString()),
-              subtitle: Text('Reward: \${_num(task['rewardCoins'])} coins • verification pending', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11)),
+              subtitle: Text('Reward: ${_num(task['rewardCoins'])} coins • verification pending', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11)),
               trailing: TextButton(onPressed: () async {
                 final uri = Uri.tryParse((task['url'] ?? '').toString());
                 if (uri != null && uri.scheme == 'https') await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -3678,7 +3678,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     final decodedError = jsonDecode(created.body);
                     if (decodedError is Map && decodedError['error'] != null) reason = decodedError['error'].toString();
                   } catch (_) {}
-                  throw Exception('Firebase match save reject (HTTP \${created.statusCode}): $reason');
+                  throw Exception('Firebase match save reject (HTTP ${created.statusCode}): $reason');
                 }
                 final decoded = jsonDecode(created.body);
                 final key = decoded is Map ? decoded['name']?.toString() : null;
@@ -3702,7 +3702,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       body: jsonEncode(fresh),
                     ).timeout(const Duration(seconds: 20));
                     if (h.statusCode < 200 || h.statusCode >= 300) {
-                      hisaabWarning = ' Match publish ho gaya, lekin match hisaab create nahi hua (HTTP \${h.statusCode}).';
+                      hisaabWarning = ' Match publish ho gaya, lekin match hisaab create nahi hua (HTTP ${h.statusCode}).';
                     }
                   } catch (e) {
                     hisaabWarning = ' Match publish ho gaya, lekin match hisaab create nahi hua: $e';
