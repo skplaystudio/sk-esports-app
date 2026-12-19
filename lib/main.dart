@@ -18,8 +18,8 @@ void main() => runApp(MaterialApp(
       title: 'SK ESPORTS',
       debugShowCheckedModeBanner: false,
       theme: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: const Color(0xFF0D1117),
-        cardColor: const Color(0xFF161B22),
+        scaffoldBackgroundColor: const Color(0xFF06090E),
+        cardColor: const Color(0xFF0D141F),
       ),
       home: const AuthScreen(),
     ));
@@ -166,11 +166,11 @@ class _AdViewerDialogState extends State<AdViewerDialog> {
     },
     child: Dialog(
       insetPadding: EdgeInsets.zero,
-      backgroundColor: const Color(0xFF0D1117),
+      backgroundColor: const Color(0xFF06090E),
       child: SizedBox.expand(
         child: Column(children: [
           Container(
-            color: const Color(0xFF161B22),
+            color: const Color(0xFF0D141F),
             padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
             child: SafeArea(
               bottom: false,
@@ -345,7 +345,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Widget build(BuildContext context) {
     if (_checking) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator(color: Color(0xFFFF9800))));
+      return const Scaffold(body: Center(child: CircularProgressIndicator(color: Color(0xFFF59E0B))));
     }
     return Scaffold(
       backgroundColor: const Color(0xFF0D0718),
@@ -393,14 +393,14 @@ class _AuthScreenState extends State<AuthScreen> {
                     alignment: Alignment.centerRight,
                     child: TextButton(
                       onPressed: _forgotPass,
-                      child: const Text('Forgot Password?', style: TextStyle(color: Color(0xFFFF9800))),
+                      child: const Text('Forgot Password?', style: TextStyle(color: Color(0xFFF59E0B))),
                     ),
                   ),
 
                   const SizedBox(height: 14),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFFF9800),
+                    backgroundColor: const Color(0xFFF59E0B),
                     minimumSize: const Size.fromHeight(46),
                   ),
                   onPressed: _loading ? null : _submit,
@@ -509,6 +509,7 @@ class _HomeScreenState extends State<HomeScreen> {
   };
   bool _can(String key) => isSuperAdmin || (_isCoAdmin && _adminPermissions[key] == true);
   int _tab = 0, _wallet = 0;
+  final Set<String> _demoTasksCompleted = <String>{};
   String _ign = 'Player', _bgmiId = 'Not Set', _upiId = 'skesports@upi', _qrUrl = '';
   String _joinAdUrl = 'https://example.com', _roomAdUrl = 'https://example.com';
   String _promoImageUrl = '', _promoClickUrl = '';
@@ -1040,17 +1041,17 @@ class _HomeScreenState extends State<HomeScreen> {
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _hisaabRow('Total Collection', collection, const Color(0xFF00E676)),
-                _hisaabRow('Prize Sent', prize, const Color(0xFFFF9800)),
+                _hisaabRow('Total Collection', collection, const Color(0xFF10B981)),
+                _hisaabRow('Prize Sent', prize, const Color(0xFFF59E0B)),
                 _hisaabRow('Match Expenses', _matchExpenses(data), Colors.redAccent),
                 const Divider(),
-                _hisaabRow('Net Profit', profit, profit >= 0 ? const Color(0xFF00E676) : Colors.redAccent),
+                _hisaabRow('Net Profit', profit, profit >= 0 ? const Color(0xFF10B981) : Colors.redAccent),
                 _hisaabRow('Admins Pool • 25%', profit > 0 ? (profit * 0.25).round() : 0, Colors.amber),
-                _hisaabRow('SK eSports Share • 75%', profit > 0 ? (profit * 0.75).round() : 0, const Color(0xFF00E676)),
+                _hisaabRow('SK eSports Share • 75%', profit > 0 ? (profit * 0.75).round() : 0, const Color(0xFF10B981)),
                 if (transferredAmount > 0) _hisaabRow('Already Transferred', transferredAmount, Colors.lightBlueAccent),
-                if (available > 0 && transferredAmount > 0) _hisaabRow('Available to Transfer', available, const Color(0xFF00E676)),
+                if (available > 0 && transferredAmount > 0) _hisaabRow('Available to Transfer', available, const Color(0xFF10B981)),
                 if (data['transferred'] == true && available <= 0)
-                  const Padding(padding: EdgeInsets.only(top: 8), child: Text('Profit transferred ✅', style: TextStyle(color: Color(0xFF00E676), fontWeight: FontWeight.bold))),
+                  const Padding(padding: EdgeInsets.only(top: 8), child: Text('Profit transferred ✅', style: TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.bold))),
                 if (isSuperAdmin) ...[
                   const SizedBox(height: 12),
                   SizedBox(
@@ -1159,7 +1160,7 @@ class _HomeScreenState extends State<HomeScreen> {
       content:SizedBox(width:double.maxFinite,height:430,child:rows.isEmpty?const Center(child:Text('No admin selection data yet.')):ListView(children:[
         Text('Total slots: '+_matchPlayerCount(match).toString()),
         ...rows.map((r)=>Card(child:Padding(padding:const EdgeInsets.all(9),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Row(children:[Expanded(child:Text(r['name'].toString(),style:const TextStyle(fontWeight:FontWeight.bold))),Text(r['count'].toString()+' Players',style:const TextStyle(color:Color(0xFF00E676)))]),
+          Row(children:[Expanded(child:Text(r['name'].toString(),style:const TextStyle(fontWeight:FontWeight.bold))),Text(r['count'].toString()+' Players',style:const TextStyle(color:Color(0xFF10B981)))]),
           const Divider(),
           ...(r['players'] as List).map((p)=>Text('Slot #'+p['slot'].toString()+' • '+p['ign'].toString()+'\n'+(p['members'] as List).whereType<Map>().map((x)=>x['ign'].toString()+' • '+x['bgmiId'].toString()+((p['duplicateIds'] as List).contains((x['bgmiId'] ?? '').toString())?' ⚠ DUPLICATE ID':'')).join('\n'),style:const TextStyle(fontSize:11))),
         ])))),
@@ -1250,6 +1251,73 @@ class _HomeScreenState extends State<HomeScreen> {
 
 
 
+  Widget _earnPage() {
+    const demoTasks = <Map<String, String>>[
+      {'id': 'youtube', 'title': 'Visit SK Sahid YouTube', 'subtitle': 'YouTube task UI testing'},
+      {'id': 'instagram', 'title': 'Visit Instagram Page', 'subtitle': 'Social task UI testing'},
+      {'id': 'telegram', 'title': 'Join Telegram Community', 'subtitle': 'Community task UI testing'},
+      {'id': 'video', 'title': 'Watch Demo Video', 'subtitle': 'Video task UI testing'},
+      {'id': 'daily', 'title': 'Daily Check-in', 'subtitle': 'Daily task UI testing'},
+    ];
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          color: const Color(0xFF131E2E),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: const [
+                Icon(Icons.science_outlined, color: Color(0xFFF59E0B)),
+                SizedBox(width: 8),
+                Text('TESTING MODE', style: TextStyle(color: Color(0xFFF59E0B), fontWeight: FontWeight.bold)),
+              ]),
+              const SizedBox(height: 8),
+              const Text(
+                'Abhi dummy tasks se Earn Center ka design aur buttons test ho rahe hain. Ye real offers nahi hain aur in par koi Cash/Coins reward nahi milega.',
+                style: TextStyle(color: Colors.white70, height: 1.4),
+              ),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: const [
+              Text('REFER & EARN', style: TextStyle(color: Color(0xFFF59E0B), fontWeight: FontWeight.bold)),
+              SizedBox(height: 6),
+              Text('Referral code: SKSAHID', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              SizedBox(height: 4),
+              Text('Referral rewards provider integration ke baad activate honge. Abhi koi referral payout process nahi hota.', style: TextStyle(color: Colors.white70, fontSize: 12)),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 8),
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 8),
+          child: Text('DUMMY TASKS', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF38BDF8))),
+        ),
+        ...demoTasks.map((task) {
+          final done = _demoTasksCompleted.contains(task['id']);
+          return Card(
+            child: ListTile(
+              leading: Icon(done ? Icons.check_circle : Icons.task_alt, color: done ? const Color(0xFF10B981) : const Color(0xFF38BDF8)),
+              title: Text(task['title']!, style: const TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: Text('${task['subtitle']} • Demo only • No payout', style: const TextStyle(color: Colors.white60, fontSize: 11)),
+              trailing: TextButton(
+                onPressed: done ? null : () => setState(() => _demoTasksCompleted.add(task['id']!)),
+                child: Text(done ? 'TESTED' : 'TEST', style: const TextStyle(fontWeight: FontWeight.bold)),
+              ),
+            ),
+          );
+        }),
+        const SizedBox(height: 10),
+        const Text('Task network baad mein integrate kiya jayega. Dummy task status sirf is app session mein rehta hai.', style: TextStyle(color: Colors.white54, fontSize: 11)),
+      ],
+    );
+  }
+
   Widget _walletPage() {
     final creditedStatuses = {'CREDITED','APPROVED','SUCCESS','COMPLETED','REFUNDED'};
     final debitStatuses = {'DEBITED','WITHDRAWN','WITHDRAWAL'};
@@ -1285,20 +1353,20 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Column(children: [
         Card(child: Padding(padding: const EdgeInsets.all(16), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           const Text('AVAILABLE WALLET BALANCE', style: TextStyle(color: Colors.grey, fontSize: 11)),
-          Text('₹$_wallet', style: const TextStyle(fontSize: 27, fontWeight: FontWeight.bold, color: Color(0xFF00E676))),
+          Text('₹$_wallet', style: const TextStyle(fontSize: 27, fontWeight: FontWeight.bold, color: Color(0xFF10B981))),
         ]))),
         Row(children: [
-          Expanded(child: ElevatedButton(onPressed: _deposit, style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00E676)), child: const Text('Add Money', style: TextStyle(color: Colors.black)))),
+          Expanded(child: ElevatedButton(onPressed: _deposit, style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)), child: const Text('Add Money', style: TextStyle(color: Colors.black)))),
           const SizedBox(width: 8),
           Expanded(child: OutlinedButton(onPressed: _withdraw, child: const Text('Withdraw'))),
           const SizedBox(width: 8),
-          if (!isAdmin) IconButton(tooltip: 'UPI / QR', onPressed: _deposit, icon: const Icon(Icons.qr_code_2, color: Color(0xFFFF9800))),
-          if (isSuperAdmin) IconButton(tooltip: 'Payment Settings', onPressed: _showPaymentSettingsDialog, icon: const Icon(Icons.settings, color: Color(0xFFFF9800))),
+          if (!isAdmin) IconButton(tooltip: 'UPI / QR', onPressed: _deposit, icon: const Icon(Icons.qr_code_2, color: Color(0xFFF59E0B))),
+          if (isSuperAdmin) IconButton(tooltip: 'Payment Settings', onPressed: _showPaymentSettingsDialog, icon: const Icon(Icons.settings, color: Color(0xFFF59E0B))),
         ]),
         if (!isSuperAdmin) Row(children: [
-          Expanded(child: _walletMetric('All-time Credits', '₹$credits', Icons.trending_up, const Color(0xFF00E676))),
+          Expanded(child: _walletMetric('All-time Credits', '₹$credits', Icons.trending_up, const Color(0xFF10B981))),
           const SizedBox(width: 8),
-          Expanded(child: _walletMetric('This Month', '₹$monthCredits', Icons.calendar_month, const Color(0xFFFF9800))),
+          Expanded(child: _walletMetric('This Month', '₹$monthCredits', Icons.calendar_month, const Color(0xFFF59E0B))),
         ]),
         const SizedBox(height: 8),
         Row(children: [
@@ -1307,11 +1375,11 @@ class _HomeScreenState extends State<HomeScreen> {
           Expanded(child: _walletMetric('Transactions', _txns.length.toString(), Icons.receipt_long, Colors.lightBlueAccent)),
         ]),
         if (!isSuperAdmin && monthKeys.isNotEmpty) ...[
-          const Align(alignment: Alignment.centerLeft, child: Padding(padding: EdgeInsets.only(top: 14,bottom: 5), child: Text('MONTH-WISE EARNINGS', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFFF9800))))),
-          SizedBox(height: 64, child: ListView(scrollDirection: Axis.horizontal, children: monthKeys.map((k)=>Container(width: 126, margin: const EdgeInsets.only(right: 8), child: Card(child: Padding(padding: const EdgeInsets.all(10), child: Column(mainAxisAlignment: MainAxisAlignment.center,crossAxisAlignment: CrossAxisAlignment.start,children:[Text(monthLabel(k),style: const TextStyle(fontSize: 12,color: Colors.grey)),const SizedBox(height: 4),Text('₹${monthly[k]}',style: const TextStyle(fontWeight: FontWeight.bold,color: Color(0xFF00E676),fontSize: 17))]))))).toList())),
+          const Align(alignment: Alignment.centerLeft, child: Padding(padding: EdgeInsets.only(top: 14,bottom: 5), child: Text('MONTH-WISE EARNINGS', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF59E0B))))),
+          SizedBox(height: 64, child: ListView(scrollDirection: Axis.horizontal, children: monthKeys.map((k)=>Container(width: 126, margin: const EdgeInsets.only(right: 8), child: Card(child: Padding(padding: const EdgeInsets.all(10), child: Column(mainAxisAlignment: MainAxisAlignment.center,crossAxisAlignment: CrossAxisAlignment.start,children:[Text(monthLabel(k),style: const TextStyle(fontSize: 12,color: Colors.grey)),const SizedBox(height: 4),Text('₹${monthly[k]}',style: const TextStyle(fontWeight: FontWeight.bold,color: Color(0xFF10B981),fontSize: 17))]))))).toList())),
         ],
-        const Align(alignment: Alignment.centerLeft, child: Padding(padding: EdgeInsets.only(top: 12,bottom: 6), child: Text('ALL TRANSACTION HISTORY', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFFF9800))))),
-        Expanded(child: _txns.isEmpty ? const Center(child: Text('Abhi koi wallet transaction nahi hai.')) : ListView.builder(itemCount: _txns.length,itemBuilder: (_,i)=>ListTile(leading: const Icon(Icons.receipt_long,color: Color(0xFFFF9800)),title: Text('${_txns[i]['title'] ?? 'Wallet Transaction'}'),subtitle: Text('${_txns[i]['sub'] ?? ''} • ${_txns[i]['status'] ?? ''}\\n${_formatHistoryDateTime(_txns[i])}'),trailing: Text('₹${_txns[i]['amt'] ?? 0}')))),
+        const Align(alignment: Alignment.centerLeft, child: Padding(padding: EdgeInsets.only(top: 12,bottom: 6), child: Text('ALL TRANSACTION HISTORY', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF59E0B))))),
+        Expanded(child: _txns.isEmpty ? const Center(child: Text('Abhi koi wallet transaction nahi hai.')) : ListView.builder(itemCount: _txns.length,itemBuilder: (_,i)=>ListTile(leading: const Icon(Icons.receipt_long,color: Color(0xFFF59E0B)),title: Text('${_txns[i]['title'] ?? 'Wallet Transaction'}'),subtitle: Text('${_txns[i]['sub'] ?? ''} • ${_txns[i]['status'] ?? ''}\\n${_formatHistoryDateTime(_txns[i])}'),trailing: Text('₹${_txns[i]['amt'] ?? 0}')))),
       ]),
     );
   }
@@ -1470,15 +1538,15 @@ class _HomeScreenState extends State<HomeScreen> {
             return AlertDialog(
               title: Text('₹ Hisaab • $title', style: const TextStyle(fontSize: 16)),
               content: Column(mainAxisSize: MainAxisSize.min, children: [
-                _hisaabRow('Total Collection', collection, const Color(0xFF00E676)),
-                _hisaabRow('Prize Sent', prize, const Color(0xFFFF9800)),
+                _hisaabRow('Total Collection', collection, const Color(0xFF10B981)),
+                _hisaabRow('Prize Sent', prize, const Color(0xFFF59E0B)),
                 _hisaabRow('Match Expenses', expenses, Colors.redAccent),
                 const Divider(),
-                _hisaabRow('Net Profit', netProfit, netProfit >= 0 ? const Color(0xFF00E676) : Colors.redAccent),
+                _hisaabRow('Net Profit', netProfit, netProfit >= 0 ? const Color(0xFF10B981) : Colors.redAccent),
                 _hisaabRow('Admins Pool • 25%', netProfit > 0 ? (netProfit * 0.25).round() : 0, Colors.amber),
-                _hisaabRow('SK eSports Share • 75%', skShare, const Color(0xFF00E676)),
+                _hisaabRow('SK eSports Share • 75%', skShare, const Color(0xFF10B981)),
                 if (alreadyTransferred > 0) _hisaabRow('Already Transferred', alreadyTransferred, Colors.lightBlueAccent),
-                if (available > 0 && alreadyTransferred > 0) _hisaabRow('Available to Transfer', available, const Color(0xFF00E676)),
+                if (available > 0 && alreadyTransferred > 0) _hisaabRow('Available to Transfer', available, const Color(0xFF10B981)),
                 if (isSuperAdmin && available > 0) ...[
                   const SizedBox(height: 12),
                   SizedBox(width: double.infinity, child: ElevatedButton.icon(
@@ -1527,8 +1595,8 @@ class _HomeScreenState extends State<HomeScreen> {
       MaterialPageRoute<void>(
         builder: (ctx) => Scaffold(
           appBar: AppBar(
-            title: const Text('SK eSports Finance', style: TextStyle(color: Color(0xFFFF9800))),
-            backgroundColor: const Color(0xFF161B22),
+            title: const Text('SK eSports Finance', style: TextStyle(color: Color(0xFFF59E0B))),
+            backgroundColor: const Color(0xFF0D141F),
             actions: [
               IconButton(
                 tooltip: 'Refresh Finance',
@@ -1546,7 +1614,7 @@ class _HomeScreenState extends State<HomeScreen> {
               if (loading && !hasLoaded) return Center(child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.account_balance_wallet_outlined, size: 42, color: Color(0xFFFF9800)),
+                  const Icon(Icons.account_balance_wallet_outlined, size: 42, color: Color(0xFFF59E0B)),
                   const SizedBox(height: 12),
                   const Text('Finance data load ho raha hai. Upar Refresh dabakar dobara try karein.', textAlign: TextAlign.center),
                   const SizedBox(height: 12),
@@ -1726,7 +1794,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         icon: const Icon(Icons.how_to_vote),
                         label: Text(m['adminSelectionEnabled'] == true ? 'MANAGE VOTING ADMINS' : 'ADD ADMINS FOR THIS MATCH'),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFFF9800),
+                          backgroundColor: const Color(0xFFF59E0B),
                           foregroundColor: Colors.black,
                           minimumSize: const Size.fromHeight(46),
                         ),
@@ -1942,7 +2010,7 @@ class _HomeScreenState extends State<HomeScreen> {
       content: SizedBox(width: double.maxFinite, height: 350, child: _deps.isEmpty ? const Center(child: Text('Koi pending deposit nahi hai')) : ListView.builder(itemCount: _deps.length, itemBuilder: (_, i) {
         final d = _deps[i];
         return Card(child: ListTile(title: Text('${d['ign']} • ₹${d['amt']}'), subtitle: Text('UTR: ${d['utr']}'), trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (isSuperAdmin) IconButton(icon: const Icon(Icons.check_circle, color: Color(0xFF00E676)), onPressed: () async {
+          if (isSuperAdmin) IconButton(icon: const Icon(Icons.check_circle, color: Color(0xFF10B981)), onPressed: () async {
             final uid = d['uid'].toString();
             final depositCheck = await http.get(Uri.parse('$kDbUrl/deposits/${d['id']}.json?auth=${widget.token}'));
             if (depositCheck.statusCode != 200 || depositCheck.body.trim() == 'null') return _msg('Deposit record verify nahi hua; approval roki gayi.');
@@ -2029,7 +2097,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   _msg('Payment Successful! ₹$amt withdrawal paid/approved. Wallet se dobara deduction nahi hui.');
                   await _sync();
                 },
-                icon: const Icon(Icons.check_circle, color: Color(0xFF00E676), size: 18),
+                icon: const Icon(Icons.check_circle, color: Color(0xFF10B981), size: 18),
                 label: const Text('Approve'),
               ),
               if (isSuperAdmin) TextButton.icon(
@@ -2138,7 +2206,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             if (_can('voting_view') || _can('matches_view'))
                               IconButton(
                                 tooltip: 'View Admin Picks',
-                                icon: const Icon(Icons.leaderboard, color: Color(0xFFFF9800)),
+                                icon: const Icon(Icons.leaderboard, color: Color(0xFFF59E0B)),
                                 onPressed: () {
                                   Navigator.pop(ctx);
                                   _showAdminSelectionLeaderboard(match);
@@ -2189,7 +2257,7 @@ class _HomeScreenState extends State<HomeScreen> {
           if (_can('withdrawals_view')) tile(_quickAction(Icons.payments, 'Withdrawals', _withs.length, _showPendingWithdrawalsDialog)),
           if (_can('players_view')) tile(_quickAction(Icons.groups, 'All Players', _users.length, _showAllPlayersDialog)),
           if (_can('matches_manage')) tile(_quickAction(Icons.add, '+ Create', null, _addMatch)),
-          if (_can('matches_view')) tile(_quickAction(Icons.check_circle, 'Completed', completed.length, () => _showCompletedMatchesDialog(completed), iconColor: const Color(0xFF00E676), badgeColor: const Color(0xFF00E676))),
+          if (_can('matches_view')) tile(_quickAction(Icons.check_circle, 'Completed', completed.length, () => _showCompletedMatchesDialog(completed), iconColor: const Color(0xFF10B981), badgeColor: const Color(0xFF10B981))),
         ],
       ),
     );
@@ -2218,7 +2286,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         Text(_smartMatchTime(m), style: const TextStyle(fontSize: 12, color: Colors.grey)),
                         const SizedBox(height: 6),
                         Row(children: [
-                          Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3), decoration: BoxDecoration(color: const Color(0xFF00E676).withOpacity(.16), borderRadius: BorderRadius.circular(8)), child: const Text('COMPLETED', style: TextStyle(color: Color(0xFF00E676), fontSize: 10, fontWeight: FontWeight.bold))),
+                          Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3), decoration: BoxDecoration(color: const Color(0xFF10B981).withOpacity(.16), borderRadius: BorderRadius.circular(8)), child: const Text('COMPLETED', style: TextStyle(color: Color(0xFF10B981), fontSize: 10, fontWeight: FontWeight.bold))),
                           const SizedBox(width: 8),
                           Text('$count/${_num(m['slots'])} Players', style: const TextStyle(fontSize: 11)),
                         ]),
@@ -2237,7 +2305,7 @@ class _HomeScreenState extends State<HomeScreen> {
     ));
   }
 
-  Widget _quickAction(IconData icon, String label, int? count, VoidCallback onTap, {Color iconColor = const Color(0xFFFF9800), Color badgeColor = const Color(0xFFFF9800)}) => Card(margin: EdgeInsets.zero, child: InkWell(
+  Widget _quickAction(IconData icon, String label, int? count, VoidCallback onTap, {Color iconColor = const Color(0xFFF59E0B), Color badgeColor = const Color(0xFFF59E0B)}) => Card(margin: EdgeInsets.zero, child: InkWell(
     onTap: onTap, borderRadius: BorderRadius.circular(12), child: Padding(padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 3), child: Column(mainAxisSize: MainAxisSize.min, children: [
       Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(icon, size: 19, color: iconColor), if (count != null) ...[const SizedBox(width: 5), Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: badgeColor, borderRadius: BorderRadius.circular(10)), child: Text('$count', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 11)))] ]),
       const SizedBox(height: 4), Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
@@ -2306,7 +2374,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                           Text(
                                             '₹$wallet',
                                             textAlign: TextAlign.right,
-                                            style: const TextStyle(color: Color(0xFF00E676), fontWeight: FontWeight.bold, fontSize: 13),
+                                            style: const TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.bold, fontSize: 13),
                                           ),
                                         ],
                                       ),
@@ -2329,7 +2397,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                           if (isSuperAdmin) Expanded(
                                             child: TextButton.icon(
                                               style: TextButton.styleFrom(
-                                                foregroundColor: const Color(0xFF00E676),
+                                                foregroundColor: const Color(0xFF10B981),
                                                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
                                                 visualDensity: VisualDensity.compact,
                                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -2355,7 +2423,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                           if (isSuperAdmin) Expanded(
                                             child: TextButton.icon(
                                               style: TextButton.styleFrom(
-                                                foregroundColor: const Color(0xFFFF9800),
+                                                foregroundColor: const Color(0xFFF59E0B),
                                                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
                                                 visualDensity: VisualDensity.compact,
                                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -2470,7 +2538,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         '${t['sub'] ?? ''} • ${t['status'] ?? ''}\n${_formatHistoryDateTime(t)}',
                         style: const TextStyle(fontSize: 11),
                       ),
-                      trailing: Text('₹${t['amt']}', style: const TextStyle(color: Color(0xFF00E676), fontWeight: FontWeight.bold)),
+                      trailing: Text('₹${t['amt']}', style: const TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.bold)),
                     );
                   },
                 ),
@@ -2518,7 +2586,7 @@ class _HomeScreenState extends State<HomeScreen> {
         title: const Text('Match Room Details'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           if (_slotNumberFor(m, widget.uid) > 0)
-            Align(alignment: Alignment.centerLeft, child: Text('Your Slot: #${_slotNumberFor(m, widget.uid)}', style: const TextStyle(color: Color(0xFF00E676), fontWeight: FontWeight.bold))),
+            Align(alignment: Alignment.centerLeft, child: Text('Your Slot: #${_slotNumberFor(m, widget.uid)}', style: const TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.bold))),
           const SizedBox(height: 8),
           Row(children: [
             Expanded(child: SelectableText('Room ID: ${m['rId']}')),
@@ -2603,7 +2671,7 @@ class _HomeScreenState extends State<HomeScreen> {
     // reverse:true ke saath newest message index 0 par rakhein.
     final sorted = [..._chatMessages]..sort((a,b) => _num(b['createdAt']).compareTo(_num(a['createdAt'])));
     return Column(children: [
-      Padding(padding: const EdgeInsets.all(10), child: Row(children: [const Expanded(child: Text('SK ESPORTS Community Chat', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFFF9800)))), IconButton(onPressed: _loadChat, icon: const Icon(Icons.refresh))])),
+      Padding(padding: const EdgeInsets.all(10), child: Row(children: [const Expanded(child: Text('SK ESPORTS Community Chat', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF59E0B)))), IconButton(onPressed: _loadChat, icon: const Icon(Icons.refresh))])),
       Expanded(child: sorted.isEmpty ? const Center(child: Text('Abhi chat khaali hai. Pehla message bhejein!')) : ListView.builder(
         reverse: true,
         shrinkWrap: false,
@@ -2618,7 +2686,7 @@ class _HomeScreenState extends State<HomeScreen> {
           trailing: _can('chat_moderate') ? PopupMenuButton<String>(onSelected: (v) => _chatAction(m, v), itemBuilder: (_) => [PopupMenuItem(value: 'pin', child: Text(m['pinned'] == true ? 'Unpin' : 'Pin')), const PopupMenuItem(value: 'delete', child: Text('Delete'))]) : null,
         ));
       })),
-      SafeArea(child: Padding(padding: const EdgeInsets.all(10), child: Row(children: [Expanded(child: TextField(controller: _chatC, minLines: 1, maxLines: 4, decoration: const InputDecoration(hintText: 'Message as BGMI IGN', border: OutlineInputBorder()))), const SizedBox(width: 8), IconButton(onPressed: _sendChat, icon: const Icon(Icons.send, color: Color(0xFFFF9800)))]))),
+      SafeArea(child: Padding(padding: const EdgeInsets.all(10), child: Row(children: [Expanded(child: TextField(controller: _chatC, minLines: 1, maxLines: 4, decoration: const InputDecoration(hintText: 'Message as BGMI IGN', border: OutlineInputBorder()))), const SizedBox(width: 8), IconButton(onPressed: _sendChat, icon: const Icon(Icons.send, color: Color(0xFFF59E0B)))]))),
     ]);
   }
   Future<void> _saveAboutRules() async {
@@ -2846,13 +2914,13 @@ class _HomeScreenState extends State<HomeScreen> {
                                             Container(
                                               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                                               decoration: BoxDecoration(
-                                                color: const Color(0xFFFF9800).withOpacity(0.18),
+                                                color: const Color(0xFFF59E0B).withOpacity(0.18),
                                                 borderRadius: BorderRadius.circular(10),
                                               ),
                                               child: const Text(
                                                 'CO-ADMIN',
                                                 maxLines: 1,
-                                                style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Color(0xFFFF9800)),
+                                                style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Color(0xFFF59E0B)),
                                               ),
                                             ),
                                         ],
@@ -2864,7 +2932,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                         children: [
                                           if (isCoAdmin) IconButton(
                                             tooltip: 'Set Permissions',
-                                            icon: const Icon(Icons.tune, color: Color(0xFFFF9800)),
+                                            icon: const Icon(Icons.tune, color: Color(0xFFF59E0B)),
                                             onPressed: () => _editCoAdminPermissions(u),
                                           ),
                                           TextButton(
@@ -3020,7 +3088,7 @@ class _HomeScreenState extends State<HomeScreen> {
               width: double.maxFinite,
               child: SingleChildScrollView(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const Text('Rule: Har teammate ki BGMI Level 30+ ID required.', style: TextStyle(color: Color(0xFFFF9800), fontSize: 12)),
+                  const Text('Rule: Har teammate ki BGMI Level 30+ ID required.', style: TextStyle(color: Color(0xFFF59E0B), fontSize: 12)),
                   const SizedBox(height: 8),
                   if (adminSelectionEnabled) ...[
                     DropdownButtonFormField<String>(
@@ -3032,7 +3100,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(height:10),
                   ],
                   for (var i = 0; i < teamSize; i++) ...[
-                    Align(alignment: Alignment.centerLeft, child: Text(i == 0 ? 'Team Leader' : 'Teammate ${i + 1}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFFF9800)))),
+                    Align(alignment: Alignment.centerLeft, child: Text(i == 0 ? 'Team Leader' : 'Teammate ${i + 1}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF59E0B)))),
                     const SizedBox(height: 5),
                     TextField(controller: nameControllers[i], decoration: InputDecoration(labelText: 'BGMI Name (IGN) • ${i + 1}', border: const OutlineInputBorder())),
                     const SizedBox(height: 7),
@@ -3042,7 +3110,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(color: const Color(0xFF161B22), borderRadius: BorderRadius.circular(8)),
+                    decoration: BoxDecoration(color: const Color(0xFF0D141F), borderRadius: BorderRadius.circular(8)),
                     child: Text(
                       'Entry Fee: ₹$baseTotal',
                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
@@ -3054,7 +3122,7 @@ class _HomeScreenState extends State<HomeScreen> {
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
               ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00E676)),
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
                 onPressed: () async {
                   if(adminSelectionEnabled && selectedAdminUid.isEmpty) return _msg('Join confirm se pehle Admin select karein.');
                   final selectedAdmin = adminSelectionEnabled
@@ -3188,7 +3256,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   },
                   child: Text(
                     'UPI: $_upiId (Tap Copy)',
-                    style: const TextStyle(color: Color(0xFF00E676), fontSize: 12, fontWeight: FontWeight.bold),
+                    style: const TextStyle(color: Color(0xFF10B981), fontSize: 12, fontWeight: FontWeight.bold),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -3198,7 +3266,7 @@ class _HomeScreenState extends State<HomeScreen> {
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
               ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00E676)),
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
                 onPressed: () async {
                                               if (amt < 10) {
                           return _msg('Kam se kam ₹10 dalein!');
@@ -3258,7 +3326,7 @@ class _HomeScreenState extends State<HomeScreen> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFF9800)),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFF59E0B)),
             onPressed: () async {
               final v = _num(amtC.text.trim());
               final upi = upiC.text.trim();
@@ -3317,7 +3385,7 @@ class _HomeScreenState extends State<HomeScreen> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFF9800)),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFF59E0B)),
             onPressed: () async {
               final roomId = idC.text.trim(), roomPass = passC.text.trim();
               final res = await http.patch(Uri.parse('$kDbUrl/matches/${m['id']}.json?auth=${widget.token}'), body: jsonEncode({'rId': roomId, 'rPass': roomPass}));
@@ -3367,7 +3435,7 @@ class _HomeScreenState extends State<HomeScreen> {
         actions: [
           TextButton(onPressed: publishing ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00E676)),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
             onPressed: publishing ? null : () async {
               if (tC.text.trim().isEmpty) {
                 _msg('Match title enter karein.');
@@ -3475,14 +3543,14 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (ctx) => AlertDialog(
         title: Text('Add Balance • ${u['ign'] ?? 'Player'}', style: const TextStyle(fontSize: 15)),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('Current balance: ₹${_num(u['wallet'])}', style: const TextStyle(color: Color(0xFF00E676), fontWeight: FontWeight.bold)),
+          Text('Current balance: ₹${_num(u['wallet'])}', style: const TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.bold)),
           TextField(controller: amountC, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Add Amount (₹)')),
           TextField(controller: reasonC, decoration: const InputDecoration(labelText: 'Reason (Bonus / Refund / Test)')),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00E676)),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
             onPressed: () async {
               if (!isSuperAdmin) return _msg('Add Balance ka access sirf Super Admin ko hai.');
               final amount = _num(amountC.text.trim());
@@ -3540,7 +3608,7 @@ class _HomeScreenState extends State<HomeScreen> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFF9800)),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFF59E0B)),
             onPressed: () async {
               if (!isSuperAdmin) return _msg('Prize bhejne ka access sirf Super Admin ko hai.');
               final add = _num(amtC.text);
@@ -3612,7 +3680,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         style: const TextStyle(fontSize: 12),
                       ),
                       trailing: isSuperAdmin ? ElevatedButton(
-                        style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00E676), padding: const EdgeInsets.symmetric(horizontal: 10)),
+                        style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981), padding: const EdgeInsets.symmetric(horizontal: 10)),
                         onPressed: () {
                           Navigator.pop(ctx);
                           _sendPrize({'uid': uid, 'ign': p['ign'] ?? u['ign'] ?? 'Player'}, match: m);
@@ -3637,7 +3705,7 @@ class _HomeScreenState extends State<HomeScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('PAYMENT METHOD / UPI DETAILS', style: TextStyle(color: Color(0xFFFF9800), fontSize: 16)),
+        title: const Text('PAYMENT METHOD / UPI DETAILS', style: TextStyle(color: Color(0xFFF59E0B), fontSize: 16)),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: _upiC, decoration: const InputDecoration(labelText: 'Your UPI ID (Auto QR)', border: OutlineInputBorder())),
@@ -3647,7 +3715,7 @@ class _HomeScreenState extends State<HomeScreen> {
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00E676), minimumSize: const Size.fromHeight(42)),
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981), minimumSize: const Size.fromHeight(42)),
                 onPressed: () async {
                   _upiId = _upiC.text.trim();
                   _qrUrl = _qrC.text.trim();
@@ -3672,7 +3740,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final showAutoAd = _autoBannerAdEnabled && _adsterraBannerCode.trim().isNotEmpty;
     final showBanner = showPromo;
     // Restore Super Admin dashboard shortcuts above Matches; Co-Admin tools stay in Admin tab.
-    final showSuperAdminShortcuts = isSuperAdmin;
+    final showSuperAdminShortcuts = false;
     final leadingItems = (showBanner ? 1 : 0) + (showSuperAdminShortcuts ? 1 : 0);
     final pages = [
       Column(children: [
@@ -3735,7 +3803,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (_isMatchCompleted(m)) ...[
                   const SizedBox(height: 5),
                   Row(children: [
-                    Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3), decoration: BoxDecoration(color: const Color(0xFF00E676).withOpacity(.16), borderRadius: BorderRadius.circular(8)), child: const Text('COMPLETED', style: TextStyle(color: Color(0xFF00E676), fontSize: 10, fontWeight: FontWeight.bold))),
+                    Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3), decoration: BoxDecoration(color: const Color(0xFF10B981).withOpacity(.16), borderRadius: BorderRadius.circular(8)), child: const Text('COMPLETED', style: TextStyle(color: Color(0xFF10B981), fontSize: 10, fontWeight: FontWeight.bold))),
                     const SizedBox(width: 8),
                     Text('${_matchPlayerCount(m)}/${_num(m['slots'])} Players', style: const TextStyle(color: Colors.grey, fontSize: 11)),
                   ]),
@@ -3751,7 +3819,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       OutlinedButton(
                         onPressed: () => _showPlayers(m),
                         style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7), minimumSize: Size.zero),
-                        child: const Text('Players', style: TextStyle(color: Color(0xFFFF9800), fontSize: 12)),
+                        child: const Text('Players', style: TextStyle(color: Color(0xFFF59E0B), fontSize: 12)),
                       ),
                       if (_can('matches_manage')) OutlinedButton.icon(
                         onPressed: () => _editRoom(m),
@@ -3778,14 +3846,14 @@ class _HomeScreenState extends State<HomeScreen> {
                       if (_can('matches_manage') && !_isMatchCompleted(m))
                         OutlinedButton(
                           onPressed: () => _markMatchCompleted(m),
-                          style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFF00E676)),
+                          style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFF10B981)),
                           child: const Text('Complete', style: TextStyle(fontSize: 11)),
                         ),
                       OutlinedButton.icon(
                         onPressed: () => _showMatchHisaab(m),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF00E676),
-                          side: const BorderSide(color: Color(0xFF00E676)),
+                          foregroundColor: const Color(0xFF10B981),
+                          side: const BorderSide(color: Color(0xFF10B981)),
                         ),
                         icon: const Icon(Icons.account_balance_wallet, size: 14),
                         label: const Text('₹ Hisaab', style: TextStyle(fontSize: 11)),
@@ -3802,7 +3870,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(width: 8),
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: joined ? const Color(0xFF00E676) : const Color(0xFFFF9800),
+                        backgroundColor: joined ? const Color(0xFF10B981) : const Color(0xFFF59E0B),
                       ),
                       onPressed: (joined || isFull || closed || isSuperAdmin) ? null : () => _startJoinAd(m),
                       child: Text(
@@ -3897,7 +3965,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (isAdmin)
         ListView(padding: const EdgeInsets.all(14), children: [
           if (_isCoAdmin) ...[
-            const Text('CO-ADMIN CONTROL PANEL', style: TextStyle(color: Color(0xFFFF9800), fontWeight: FontWeight.bold, fontSize: 16)),
+            const Text('CO-ADMIN CONTROL PANEL', style: TextStyle(color: Color(0xFFF59E0B), fontWeight: FontWeight.bold, fontSize: 16)),
             const SizedBox(height: 10),
             _adminQuickActions(),
             if (_permissionLoadError.isNotEmpty)
@@ -3929,7 +3997,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('ADSTERRA & PROMO SETTINGS', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFFF9800))),
+                const Text('ADSTERRA & PROMO SETTINGS', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF59E0B))),
                 const SizedBox(height: 8),
                 TextField(controller: _joinAdUrlController, decoration: const InputDecoration(labelText: 'Join Ad Direct Link (10 sec)')),
                 const SizedBox(height: 8),
@@ -3973,31 +4041,27 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           if (isSuperAdmin) ...[
-          Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('ABOUT LINKS & RULES EDITOR', style: TextStyle(color: Color(0xFFFF9800), fontWeight: FontWeight.bold)), const SizedBox(height: 6), const Text('Har line: Button Name | https://link', style: TextStyle(fontSize: 11, color: Colors.grey)), TextField(controller: _aboutLinksC, minLines: 4, maxLines: 8, decoration: const InputDecoration(labelText: 'Social / Support Links', border: OutlineInputBorder())), const SizedBox(height: 8), TextField(controller: _rulesC, minLines: 4, maxLines: 8, decoration: const InputDecoration(labelText: 'Rules (BGMI Level 30+ etc.)', border: OutlineInputBorder())), ElevatedButton(onPressed: _saveAboutRules, child: const Text('Save About & Rules'))]))),
+          Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('ABOUT LINKS & RULES EDITOR', style: TextStyle(color: Color(0xFFF59E0B), fontWeight: FontWeight.bold)), const SizedBox(height: 6), const Text('Har line: Button Name | https://link', style: TextStyle(fontSize: 11, color: Colors.grey)), TextField(controller: _aboutLinksC, minLines: 4, maxLines: 8, decoration: const InputDecoration(labelText: 'Social / Support Links', border: OutlineInputBorder())), const SizedBox(height: 8), TextField(controller: _rulesC, minLines: 4, maxLines: 8, decoration: const InputDecoration(labelText: 'Rules (BGMI Level 30+ etc.)', border: OutlineInputBorder())), ElevatedButton(onPressed: _saveAboutRules, child: const Text('Save About & Rules'))]))),
           ],
           const SizedBox(height: 12),
           const SizedBox(height: 12),
           if (isSuperAdmin) ...[
           TextButton.icon(
             onPressed: _showHistory,
-            icon: const Icon(Icons.history, size: 18, color: Color(0xFFFF9800)),
-            label: const Text('All Players History', style: TextStyle(color: Color(0xFFFF9800))),
+            icon: const Icon(Icons.history, size: 18, color: Color(0xFFF59E0B)),
+            label: const Text('All Players History', style: TextStyle(color: Color(0xFFF59E0B))),
           ),
           ],
 
     ]),
 ]; 
-    // Keep Wallet in its original second-tab position for players and Co-Admins.
-    // Super Admin gets the Finance dashboard in that same second-tab position.
-    final navPages = isSuperAdmin
-        ? [pages[0], pages[1], pages[3], pages[4], pages[2]]
-        : isAdmin
-            ? [pages[0], pages[1], pages[3], pages[4], pages[2]]
-            : [pages[0], pages[1], pages[3], pages[2]];
+    // Player app navigation: Matches, Earn, Wallet, Profile.
+    // Admin and chat destinations are intentionally not exposed in this player build.
+    final navPages = [pages[0], _earnPage(), pages[1], pages[2]];
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: const Color(0xFF161B22),
-        title: const Text('SK ESPORTS', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFFF9800))),
+        backgroundColor: const Color(0xFF0D141F),
+        title: const Text('SK ESPORTS', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF59E0B))),
         actions: [
           IconButton(icon: const Icon(Icons.refresh), onPressed: _sync),
           Padding(
@@ -4009,14 +4073,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   Navigator.push(context, MaterialPageRoute<void>(builder: (_) => Scaffold(
                     appBar: AppBar(
                       title: const Text('My Wallet & Earnings'),
-                      backgroundColor: const Color(0xFF161B22),
+                      backgroundColor: const Color(0xFF0D141F),
                     ),
                     body: pages[1],
                   )));
                 },
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.account_balance_wallet, color: Color(0xFF00E676), size: 18), const SizedBox(width: 4), Text('₹$_wallet', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF00E676), fontSize: 17))]),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.account_balance_wallet, color: Color(0xFF10B981), size: 18), const SizedBox(width: 4), Text('₹$_wallet', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF10B981), fontSize: 17))]),
                 ),
               ),
             ),
@@ -4027,23 +4091,13 @@ class _HomeScreenState extends State<HomeScreen> {
       bottomNavigationBar: BottomNavigationBar(
         type: BottomNavigationBarType.fixed,
         currentIndex: _tab,
-        selectedItemColor: const Color(0xFFFF9800),
-        onTap: (i) {
-          if (isSuperAdmin && i == 1) {
-            _showFinanceDashboard();
-            return;
-          }
-          setState(() => _tab = i);
-        },
-        items: [
-          const BottomNavigationBarItem(icon: Icon(Icons.gamepad), label: 'Matches'),
-          BottomNavigationBarItem(
-            icon: Icon(isSuperAdmin ? Icons.analytics : Icons.account_balance_wallet),
-            label: isSuperAdmin ? 'Finance' : 'Wallet',
-          ),
-          const BottomNavigationBarItem(icon: Icon(Icons.chat), label: 'Chat'),
-          if (isAdmin) const BottomNavigationBarItem(icon: Icon(Icons.admin_panel_settings), label: 'Admin'),
-          const BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Profile'),
+        selectedItemColor: const Color(0xFFF59E0B),
+        onTap: (i) => setState(() => _tab = i),
+        items: const [
+          BottomNavigationBarItem(icon: Icon(Icons.gamepad), label: 'Matches'),
+          BottomNavigationBarItem(icon: Icon(Icons.task_alt), label: 'Earn'),
+          BottomNavigationBarItem(icon: Icon(Icons.account_balance_wallet), label: 'Wallet'),
+          BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Profile'),
         ],
       ),
     );
