@@ -517,7 +517,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String _unityStatus = 'Unity Ads configuration loading';
   String _matchFilter = 'All';
   final Set<String> _demoTasksCompleted = <String>{};
-  String _ign = 'Player', _bgmiId = 'Not Set', _upiId = 'skesports@upi', _qrUrl = '';
+  String _ign = 'Player', _bgmiId = 'Not Set', _upiId = '', _qrUrl = '';\n  String _realName = '', _gender = 'Prefer not to say', _payoutType = 'UPI', _payoutHolder = '', _payoutAccount = '', _payoutIfsc = '';
   String _joinAdUrl = 'https://example.com', _roomAdUrl = 'https://example.com';
   String _promoImageUrl = '', _promoClickUrl = '';
   String _adsterraBannerCode = '';
@@ -765,7 +765,7 @@ class _HomeScreenState extends State<HomeScreen> {
       {
         final d = jsonDecode(profileBody);
         _ign = d['ign'] ?? 'SK_Player';
-        _bgmiId = d['bgmiId'] ?? 'Not Set';
+        _bgmiId = d['bgmiId'] ?? 'Not Set';\n        _realName = d['realName'] ?? ''; _gender = d['gender'] ?? 'Prefer not to say';\n        _upiId = d['upiId'] ?? ''; _payoutType = d['payoutType'] ?? 'UPI';\n        _payoutHolder = d['payoutHolder'] ?? ''; _payoutAccount = d['payoutAccount'] ?? ''; _payoutIfsc = d['payoutIfsc'] ?? '';
         _wallet = _num(d['wallet']);
         _coins = _num(d['coins']);
         _isCoAdmin = !isSuperAdmin && d['role'] == 'coadmin';
@@ -1306,36 +1306,31 @@ class _HomeScreenState extends State<HomeScreen> {
   ]);
 
   Future<void> _editPlayerProfile() async {
-    final nameController = TextEditingController(text: _ign);
-    final bgmiController = TextEditingController(text: _bgmiId == 'Not Set' ? '' : _bgmiId);
-    final saved = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
-      backgroundColor: const Color(0xFF0D141F),
-      title: const Text('Edit Profile & BGMI ID'),
-      content: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(controller: nameController, maxLength: 24, decoration: const InputDecoration(labelText: 'Player Name', prefixIcon: Icon(Icons.person_outline))),
-        const SizedBox(height: 8),
-        TextField(controller: bgmiController, keyboardType: TextInputType.number, maxLength: 20, decoration: const InputDecoration(labelText: 'BGMI ID', prefixIcon: Icon(Icons.sports_esports))),
-      ]),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-        ElevatedButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Save Profile')),
-      ],
-    ));
-    if (saved == true) {
-      final name = nameController.text.trim();
-      final bgmi = bgmiController.text.trim();
-      if (name.isEmpty) {
-        _msg('Player name empty nahi ho sakta.');
-      } else {
-        try {
-          final response = await http.patch(Uri.parse('$kDbUrl/users/${widget.uid}.json?auth=${widget.token}'), body: jsonEncode({'ign': name, 'bgmiId': bgmi.isEmpty ? 'Not Set' : bgmi}));
-          if (response.statusCode < 200 || response.statusCode >= 300) throw Exception('Profile update failed (HTTP ${response.statusCode}).');
-          if (mounted) setState(() { _ign = name; _bgmiId = bgmi.isEmpty ? 'Not Set' : bgmi; });
-          _msg('Profile updated successfully.');
-        } catch (e) { _msg(e.toString().replaceAll('Exception: ', '')); }
-      }
+    final realC=TextEditingController(text:_realName), nameC=TextEditingController(text:_ign), bgmiC=TextEditingController(text:_bgmiId=='Not Set'?'':_bgmiId), upiC=TextEditingController(text:_upiId), holderC=TextEditingController(text:_payoutHolder), accountC=TextEditingController(text:_payoutAccount), ifscC=TextEditingController(text:_payoutIfsc);
+    String gender=_gender, type=_payoutType;
+    final saved=await showDialog<bool>(context:context,builder:(dc)=>StatefulBuilder(builder:(ctx,refresh)=>AlertDialog(backgroundColor:const Color(0xFF0D141F),title:const Text('Edit Player Profile'),content:SizedBox(width:420,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+      TextField(controller:realC,decoration:const InputDecoration(labelText:'Real Name')),
+      TextField(controller:nameC,decoration:const InputDecoration(labelText:'BGMI Name')),
+      TextField(controller:bgmiC,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'BGMI ID')),
+      DropdownButtonFormField<String>(value:gender,decoration:const InputDecoration(labelText:'Gender'),items:const ['Male','Female','Other','Prefer not to say'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>refresh(()=>gender=v??gender)),
+      DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'Default payout method'),items:const ['UPI','BANK'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>refresh(()=>type=v??type)),
+      if(type=='UPI') TextField(controller:upiC,decoration:const InputDecoration(labelText:'Default UPI ID')),
+      if(type=='BANK') ...[TextField(controller:holderC,decoration:const InputDecoration(labelText:'Account Holder Name')),TextField(controller:accountC,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Account Number')),TextField(controller:ifscC,textCapitalization:TextCapitalization.characters,decoration:const InputDecoration(labelText:'IFSC'))],
+    ]))),actions:[TextButton(onPressed:()=>Navigator.pop(dc,false),child:const Text('Cancel')),ElevatedButton(onPressed:()=>Navigator.pop(dc,true),child:const Text('Save Profile'))])));
+    if(saved==true){
+      final real=realC.text.trim(),name=nameC.text.trim(),bgmi=bgmiC.text.trim(),upi=upiC.text.trim(),holder=holderC.text.trim(),account=accountC.text.trim(),ifsc=ifscC.text.trim().toUpperCase();
+      if(name.isEmpty) _msg('BGMI Name empty nahi ho sakta.');
+      else if(type=='UPI'&&upi.isNotEmpty&&!upi.contains('@')) _msg('Valid UPI ID dalein.');
+      else if(type=='BANK'&&(holder.isEmpty||account.isEmpty||ifsc.length<8)) _msg('Valid bank details dalein.');
+      else try {
+        final data=<String,dynamic>{'realName':real,'ign':name,'bgmiId':bgmi.isEmpty?'Not Set':bgmi,'gender':gender,'payoutType':type,'upiId':type=='UPI'?upi:'','payoutHolder':type=='BANK'?holder:'','payoutAccount':type=='BANK'?account:'','payoutIfsc':type=='BANK'?ifsc:''};
+        final r=await http.patch(Uri.parse('$kDbUrl/users/${widget.uid}.json?auth=${widget.token}'),body:jsonEncode(data));
+        if(r.statusCode<200||r.statusCode>=300) throw Exception('Profile update failed (HTTP ${r.statusCode}).');
+        if(mounted)setState(()=>{_realName=real,_ign=name,_bgmiId=bgmi.isEmpty?'Not Set':bgmi,_gender=gender,_payoutType=type,_upiId=type=='UPI'?upi:'',_payoutHolder=type=='BANK'?holder:'',_payoutAccount=type=='BANK'?account:'',_payoutIfsc=type=='BANK'?ifsc:''});
+        _msg('Profile updated successfully.');
+      } catch(err){_msg(err.toString().replaceAll('Exception: ',''));}
     }
-    nameController.dispose(); bgmiController.dispose();
+    realC.dispose();nameC.dispose();bgmiC.dispose();upiC.dispose();holderC.dispose();accountC.dispose();ifscC.dispose();
   }
 
   Widget _headerPill(IconData icon, String value, Color accent) => Container(
@@ -3429,61 +3424,32 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _withdraw() {
-    final upiC = TextEditingController(), amtC = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Withdraw Winnings', style: TextStyle(fontSize: 15)),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: upiC, decoration: const InputDecoration(labelText: 'Your UPI ID', border: OutlineInputBorder())),
-          const SizedBox(height: 8),
-          TextField(controller: amtC, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Amount (Min ₹50)', border: OutlineInputBorder())),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFF59E0B)),
-            onPressed: () async {
-              final v = _num(amtC.text.trim());
-              final upi = upiC.text.trim();
-              if (!upi.contains('@') || v < 50) return _msg('Valid UPI aur minimum ₹50 amount dalein!');
-              final balanceRes = await http.get(Uri.parse('$kDbUrl/users/${widget.uid}/wallet.json?auth=${widget.token}')).timeout(const Duration(seconds: 15));
-              if (balanceRes.statusCode != 200) return _msg('Wallet balance check nahi ho saka. Dobara try karein.');
-              final currentBalance = _num(jsonDecode(balanceRes.body));
-              if (v > currentBalance) return _msg('Wallet mein itna balance nahi hai!');
-              final requestId = DateTime.now().microsecondsSinceEpoch.toString();
-              final now = DateTime.now().millisecondsSinceEpoch;
-              final patch = <String, dynamic>{
-                'users/${widget.uid}/wallet': currentBalance - v,
-                'users/${widget.uid}/txns/$requestId': {
-                  'title': 'UPI Withdrawal Request',
-                  'sub': '$upi • Pending approval',
-                  'amt': v,
-                  'status': 'DEBITED',
-                  'createdAt': now,
-                },
-                'withdrawals/$requestId': {
-                  'uid': widget.uid,
-                  'ign': _ign,
-                  'upi': upi,
-                  'amt': v,
-                  'status': 'PENDING',
-                  'walletDebited': true,
-                  'txnId': requestId,
-                  'createdAt': now,
-                },
-              };
-              final res = await http.patch(Uri.parse('$kDbUrl/.json?auth=${widget.token}'), body: jsonEncode(patch)).timeout(const Duration(seconds: 20));
-              if (res.statusCode < 200 || res.statusCode >= 300) return _msg('Withdrawal request save/deduction fail hui (HTTP ${res.statusCode}). Wallet dobara sync karein.');
-              if (mounted) setState(() => _wallet = currentBalance - v);
-              if (ctx.mounted) Navigator.pop(ctx);
-              _msg('₹$v wallet se deduct ho gaye. Withdrawal Pending hai.');
-            },
-            child: const Text('Withdraw', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
-    );
+    final upiC=TextEditingController(text:_upiId),holderC=TextEditingController(text:_payoutHolder),accountC=TextEditingController(text:_payoutAccount),ifscC=TextEditingController(text:_payoutIfsc),amtC=TextEditingController();
+    String type=_payoutType,method='Saved Account';bool saveDefault=false;
+    showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>AlertDialog(title:const Text('Withdraw Winnings'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+      DropdownButtonFormField<String>(value:method,decoration:const InputDecoration(labelText:'Payout account'),items:const ['Saved Account','Enter New Details'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>refresh(()=>method=v??method)),
+      DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'Payout type'),items:const ['UPI','BANK'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>refresh(()=>type=v??type)),
+      if(type=='UPI')TextField(controller:upiC,decoration:const InputDecoration(labelText:'UPI ID')),
+      if(type=='BANK')...[TextField(controller:holderC,decoration:const InputDecoration(labelText:'Account Holder Name')),TextField(controller:accountC,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Account Number')),TextField(controller:ifscC,textCapitalization:TextCapitalization.characters,decoration:const InputDecoration(labelText:'IFSC'))],
+      if(method=='Enter New Details')SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Save as default for next time'),value:saveDefault,onChanged:(v)=>refresh(()=>saveDefault=v)),
+      TextField(controller:amtC,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Amount (Min ₹50)')),
+    ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),ElevatedButton(onPressed:()async{
+      final amount=_num(amtC.text.trim()),upi=upiC.text.trim(),holder=holderC.text.trim(),account=accountC.text.trim(),ifsc=ifscC.text.trim().toUpperCase();
+      if(method=='Saved Account'&&type!=_payoutType)return _msg('Saved account ka payout type select karein.');
+      if(type=='UPI'&&(upi.isEmpty||!upi.contains('@')))return _msg('Valid UPI ID dalein.');
+      if(type=='BANK'&&(holder.isEmpty||account.isEmpty||ifsc.length<8))return _msg('Valid bank details dalein.');
+      if(amount<50)return _msg('Minimum withdrawal ₹50 hai.');
+      final br=await http.get(Uri.parse('$kDbUrl/users/${widget.uid}/wallet.json?auth=${widget.token}')).timeout(const Duration(seconds:15));
+      if(br.statusCode!=200)return _msg('Wallet balance check nahi ho saka.');
+      final balance=_num(jsonDecode(br.body));if(amount>balance)return _msg('Wallet mein itna balance nahi hai!');
+      final id=DateTime.now().microsecondsSinceEpoch.toString(),now=DateTime.now().millisecondsSinceEpoch;
+      final payout=<String,dynamic>{'type':type,'upiId':type=='UPI'?upi:'','holderName':type=='BANK'?holder:'','accountNumber':type=='BANK'?account:'','ifsc':type=='BANK'?ifsc:'','submittedAt':now};
+      final patch=<String,dynamic>{'users/${widget.uid}/wallet':balance-amount,'users/${widget.uid}/txns/$id':{'title':'Withdrawal Request','sub':type=='UPI'?'$upi • Pending approval':'Bank withdrawal • Pending approval','amt':amount,'status':'DEBITED','createdAt':now},'withdrawals/$id':{'uid':widget.uid,'ign':_ign,'amt':amount,'status':'PENDING','walletDebited':true,'txnId':id,'createdAt':now,'payout':payout,'type':type,'upi':payout['upiId'],'holderName':payout['holderName'],'accountNumber':payout['accountNumber'],'ifsc':payout['ifsc'],'submittedAt':now}};
+      if(saveDefault&&method=='Enter New Details'){patch['users/${widget.uid}/payoutType']=type;patch['users/${widget.uid}/upiId']=payout['upiId'];patch['users/${widget.uid}/payoutHolder']=payout['holderName'];patch['users/${widget.uid}/payoutAccount']=payout['accountNumber'];patch['users/${widget.uid}/payoutIfsc']=payout['ifsc'];}
+      final r=await http.patch(Uri.parse('$kDbUrl/.json?auth=${widget.token}'),body:jsonEncode(patch)).timeout(const Duration(seconds:20));
+      if(r.statusCode<200||r.statusCode>=300)return _msg('Withdrawal save/deduction failed (HTTP ${r.statusCode}).');
+      if(mounted)setState(()=>_wallet=balance-amount);if(ctx.mounted)Navigator.pop(ctx);_msg('₹$amount withdrawal pending. Payout details request ke saath save hain.');
+    },child:const Text('Withdraw'))]));
   }
 
   void _editRoom(Map m) {
@@ -4070,7 +4036,7 @@ class _HomeScreenState extends State<HomeScreen> {
               IconButton(onPressed: _editPlayerProfile, icon: const Icon(Icons.edit_outlined, color: Color(0xFFF59E0B)), tooltip: 'Edit Profile & BGMI ID'),
             ]),
             const Divider(color: Color(0xFF1D2F45), height: 22),
-            _profileLine('BGMI ID', _bgmiId, Icons.sports_esports),
+            _profileLine('REAL NAME',_realName.isEmpty?'Not Set':_realName,Icons.person_outline),\n            const SizedBox(height:9),_profileLine('BGMI NAME',_ign,Icons.badge_outlined),\n            const SizedBox(height:9),_profileLine('BGMI ID',_bgmiId,Icons.sports_esports),\n            const SizedBox(height:9),_profileLine('GENDER',_gender,Icons.wc),\n            const SizedBox(height:9),_profileLine('PAYOUT',_payoutType=='BANK'?'Bank account saved':(_upiId.isEmpty?'Not Set':_upiId),Icons.account_balance),
             const SizedBox(height: 9), _profileLine('EMAIL', widget.email, Icons.mail_outline),
             const SizedBox(height: 9), _profileLine('ACCOUNT', isSuperAdmin ? 'SUPER ADMIN' : (_isCoAdmin ? 'CO-ADMIN' : 'PLAYER'), Icons.verified_user_outlined),
           ]),
