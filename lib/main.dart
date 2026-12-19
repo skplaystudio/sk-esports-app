@@ -517,7 +517,8 @@ class _HomeScreenState extends State<HomeScreen> {
   String _unityStatus = 'Unity Ads configuration loading';
   String _matchFilter = 'All';
   final Set<String> _demoTasksCompleted = <String>{};
-  String _ign = 'Player', _bgmiId = 'Not Set', _upiId = '', _qrUrl = '';\n  String _realName = '', _gender = 'Prefer not to say', _payoutType = 'UPI', _payoutHolder = '', _payoutAccount = '', _payoutIfsc = '';
+  String _ign = 'Player', _bgmiId = 'Not Set', _upiId = '', _qrUrl = '';
+  String _realName = '', _gender = 'Prefer not to say', _payoutType = 'UPI', _payoutHolder = '', _payoutAccount = '', _payoutIfsc = '';
   String _joinAdUrl = 'https://example.com', _roomAdUrl = 'https://example.com';
   String _promoImageUrl = '', _promoClickUrl = '';
   String _adsterraBannerCode = '';
@@ -765,7 +766,8 @@ class _HomeScreenState extends State<HomeScreen> {
       {
         final d = jsonDecode(profileBody);
         _ign = d['ign'] ?? 'SK_Player';
-        _bgmiId = d['bgmiId'] ?? 'Not Set';\n        _realName = d['realName'] ?? ''; _gender = d['gender'] ?? 'Prefer not to say';\n        _upiId = d['upiId'] ?? ''; _payoutType = d['payoutType'] ?? 'UPI';\n        _payoutHolder = d['payoutHolder'] ?? ''; _payoutAccount = d['payoutAccount'] ?? ''; _payoutIfsc = d['payoutIfsc'] ?? '';
+        _bgmiId = d['bgmiId'] ?? 'Not Set';
+        _realName = d['realName'] ?? ''; _gender = d['gender'] ?? 'Prefer not to say';\n        _upiId = d['upiId'] ?? ''; _payoutType = d['payoutType'] ?? 'UPI';\n        _payoutHolder = d['payoutHolder'] ?? ''; _payoutAccount = d['payoutAccount'] ?? ''; _payoutIfsc = d['payoutIfsc'] ?? '';
         _wallet = _num(d['wallet']);
         _coins = _num(d['coins']);
         _isCoAdmin = !isSuperAdmin && d['role'] == 'coadmin';
@@ -4036,7 +4038,11 @@ class _HomeScreenState extends State<HomeScreen> {
               IconButton(onPressed: _editPlayerProfile, icon: const Icon(Icons.edit_outlined, color: Color(0xFFF59E0B)), tooltip: 'Edit Profile & BGMI ID'),
             ]),
             const Divider(color: Color(0xFF1D2F45), height: 22),
-            _profileLine('REAL NAME',_realName.isEmpty?'Not Set':_realName,Icons.person_outline),\n            const SizedBox(height:9),_profileLine('BGMI NAME',_ign,Icons.badge_outlined),\n            const SizedBox(height:9),_profileLine('BGMI ID',_bgmiId,Icons.sports_esports),\n            const SizedBox(height:9),_profileLine('GENDER',_gender,Icons.wc),\n            const SizedBox(height:9),_profileLine('PAYOUT',_payoutType=='BANK'?'Bank account saved':(_upiId.isEmpty?'Not Set':_upiId),Icons.account_balance),
+            _profileLine('REAL NAME',_realName.isEmpty?'Not Set':_realName,Icons.person_outline),
+            const SizedBox(height:9),_profileLine('BGMI NAME',_ign,Icons.badge_outlined),
+            const SizedBox(height:9),_profileLine('BGMI ID',_bgmiId,Icons.sports_esports),
+            const SizedBox(height:9),_profileLine('GENDER',_gender,Icons.wc),
+            const SizedBox(height:9),_profileLine('PAYOUT',_payoutType=='BANK'?'Bank account saved':(_upiId.isEmpty?'Not Set':_upiId),Icons.account_balance),
             const SizedBox(height: 9), _profileLine('EMAIL', widget.email, Icons.mail_outline),
             const SizedBox(height: 9), _profileLine('ACCOUNT', isSuperAdmin ? 'SUPER ADMIN' : (_isCoAdmin ? 'CO-ADMIN' : 'PLAYER'), Icons.verified_user_outlined),
           ]),
