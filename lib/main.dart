@@ -3441,19 +3441,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _withdraw() {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(
-      backgroundColor: const Color(0xFF06090E),
-      appBar: AppBar(title: const Text('Withdraw Hub'), backgroundColor: const Color(0xFF0D141F)),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        const Text('Choose how you want to use your winnings', style: TextStyle(color: Color(0xFF94A3B8))),
-        const SizedBox(height: 14),
-        _withdrawHubTile(Icons.account_balance_wallet, 'Cash Payout', 'UPI / Bank transfer', 'Available ₹$_wallet', const Color(0xFF10B981), () => _openWithdrawScreen('CASH')),
-        _withdrawHubTile(Icons.redeem, 'Redeem Code', 'Google Play gift code', '$_coins coins • 1,000 coins = ₹10', const Color(0xFFF59E0B), () => _openWithdrawScreen('GOOGLE_PLAY_CODE')),
-        _withdrawHubTile(Icons.sports_esports, 'BGMI UC', 'UC delivered to your locked BGMI account', 'Name: $_ign • ID: $_bgmiId', const Color(0xFF38BDF8), () => _openWithdrawScreen('BGMI_UC')),
-      ]),
-    )));
-  }
+  void _withdraw() => _openWithdrawScreen('CASH');
 
   Widget _withdrawHubTile(IconData icon, String title, String subtitle, String balance, Color color, VoidCallback onTap) => Card(
     color: const Color(0xFF0D141F), child: ListTile(
@@ -3466,11 +3454,28 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _openWithdrawScreen(String type) {
     final isCash = type == 'CASH', isCode = type == 'GOOGLE_PLAY_CODE', isBgmi = type == 'BGMI_UC';
-    final upiC=TextEditingController(text:_upiId),holderC=TextEditingController(text:_payoutHolder),accountC=TextEditingController(text:_payoutAccount),ifscC=TextEditingController(text:_payoutIfsc);
-    String payoutMethod = _payoutType == 'BANK' ? 'Saved Bank' : 'Saved UPI';
+    final upiC=TextEditingController(text:_upiId),holderC=TextEditingController(text:_payoutHolder),accountC=TextEditingController(text:_payoutAccount),ifscC=TextEditingController(text:_payoutIfsc),amountC=TextEditingController(text:'50');
+    String payoutMethod = _payoutType == 'BANK' && _payoutAccount.isNotEmpty
+        ? 'Saved Bank'
+        : _upiId.isNotEmpty
+            ? 'Saved UPI'
+            : _payoutAccount.isNotEmpty
+                ? 'Saved Bank'
+                : 'New UPI';
     bool saveDefault = false, submitting = false;
-    int selected = isCode ? 1000 : 50;
-    final packs = isCode ? const [1000,2000,5000,10000] : isBgmi ? const [50,100,200,500] : const [50,100,200,500,1000];
+    int selected = isCode ? 1000 : isBgmi ? 15 : 50;
+    const bgmiPackData = <int, Map<String, int>>{
+      15: {'uc': 12, 'bonus': 1},
+      30: {'uc': 24, 'bonus': 2},
+      75: {'uc': 60, 'bonus': 6},
+      380: {'uc': 300, 'bonus': 60},
+      750: {'uc': 600, 'bonus': 120},
+      1900: {'uc': 1500, 'bonus': 450},
+      3800: {'uc': 3000, 'bonus': 1050},
+      7500: {'uc': 6000, 'bonus': 2400},
+      16300: {'uc': 13040, 'bonus': 5140},
+    };
+    final packs = isCode ? const [1000,2000,5000,10000] : isBgmi ? const [15,30,75,380,750,1900,3800,7500,16300] : const <int>[];
     Navigator.push(context, MaterialPageRoute(builder: (screenContext) => StatefulBuilder(builder: (screenContext, refresh) {
       final cost = isCode ? selected ~/ 100 : selected;
       final enough = isCode ? _coins >= selected : _wallet >= selected;
@@ -3484,20 +3489,37 @@ class _HomeScreenState extends State<HomeScreen> {
             Text(isCode?'$_coins Coins':'₹$_wallet',style:const TextStyle(color:Color(0xFF10B981),fontSize:20,fontWeight:FontWeight.w900)),
           ])),
           const SizedBox(height:18),
-          const Text('SELECT PACK',style:TextStyle(color:Color(0xFFF59E0B),fontWeight:FontWeight.w900,fontSize:11,letterSpacing:.8)),
-          const SizedBox(height:8),
-          GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:2,mainAxisSpacing:9,crossAxisSpacing:9,childAspectRatio:2.15,children:packs.map((p){
-            final active=p==selected;
-            final label=isCode?'$p Coins • ₹${p~/100}': '₹$p';
-            return InkWell(onTap:()=>refresh(()=>selected=p),borderRadius:BorderRadius.circular(12),child:Container(decoration:BoxDecoration(color:active?const Color(0xFF12352D):const Color(0xFF0D141F),borderRadius:BorderRadius.circular(12),border:Border.all(color:active?const Color(0xFF10B981):const Color(0xFF1D2F45),width:active?1.5:1)),child:Center(child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Text(label,style:TextStyle(color:active?const Color(0xFF10B981):Colors.white,fontWeight:FontWeight.w900)),if(isBgmi)const Text('UC pack request',style:TextStyle(color:Color(0xFF94A3B8),fontSize:9))]))));
-          }).toList()),
+          if (isCash) ...[
+            const Text('CUSTOM CASH AMOUNT',style:TextStyle(color:Color(0xFFF59E0B),fontWeight:FontWeight.w900,fontSize:11,letterSpacing:.8)),
+            const SizedBox(height:8),
+            TextField(
+              controller: amountC,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: 'Amount (₹)',
+                helperText: 'Minimum ₹50 • Maximum available balance ₹$_wallet',
+                border: const OutlineInputBorder(),
+              ),
+              onChanged: (value) => refresh(() => selected = int.tryParse(value.trim()) ?? 0),
+            ),
+          ] else ...[
+            Text(isCode ? 'GOOGLE PLAY REDEEM PACKS' : 'ALL 9 BGMI UC PACKS',style:const TextStyle(color:Color(0xFFF59E0B),fontWeight:FontWeight.w900,fontSize:11,letterSpacing:.8)),
+            const SizedBox(height:8),
+            GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:2,mainAxisSpacing:9,crossAxisSpacing:9,childAspectRatio:2.05,children:packs.map((p){
+              final active=p==selected;
+              final packData=bgmiPackData[p];
+              final label=isCode?'$p Coins • ₹${p~/100}': '₹$p';
+              final detail=isBgmi?' ${packData!['uc']} UC + ${packData['bonus']} Bonus UC':'';
+              return InkWell(onTap:()=>refresh(()=>selected=p),borderRadius:BorderRadius.circular(12),child:Container(decoration:BoxDecoration(color:active?const Color(0xFF12352D):const Color(0xFF0D141F),borderRadius:BorderRadius.circular(12),border:Border.all(color:active?const Color(0xFF10B981):const Color(0xFF1D2F45),width:active?1.5:1)),child:Center(child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Text(label,style:TextStyle(color:active?const Color(0xFF10B981):Colors.white,fontWeight:FontWeight.w900)),if(isBgmi)Text(detail,style:const TextStyle(color:Color(0xFF94A3B8),fontSize:9))]))));
+            }).toList()),
+          ],
           const SizedBox(height:18),
           if(isCash)...[
-            DropdownButtonFormField<String>(value:payoutMethod,decoration:const InputDecoration(labelText:'Payout account',border:OutlineInputBorder()),items:const [
-              DropdownMenuItem(value:'Saved UPI',child:Text('Saved Account • UPI')),
-              DropdownMenuItem(value:'New UPI',child:Text('New UPI')),
-              DropdownMenuItem(value:'Saved Bank',child:Text('Saved Account • Bank')),
-              DropdownMenuItem(value:'New Bank',child:Text('New Bank')),
+            DropdownButtonFormField<String>(value:payoutMethod,decoration:const InputDecoration(labelText:'Payout account',border:OutlineInputBorder()),items:[
+              if (_upiId.isNotEmpty) const DropdownMenuItem(value:'Saved UPI',child:Text('Saved Account • UPI')),
+              const DropdownMenuItem(value:'New UPI',child:Text('New UPI')),
+              if (_payoutAccount.isNotEmpty) const DropdownMenuItem(value:'Saved Bank',child:Text('Saved Account • Bank')),
+              const DropdownMenuItem(value:'New Bank',child:Text('New Bank')),
             ],onChanged:(v)=>refresh(()=>payoutMethod=v??payoutMethod)),
             const SizedBox(height:10),
             if(payoutMethod=='Saved UPI')Text('Saved UPI: ${_upiId.isEmpty?'Not saved':_upiId}',style:const TextStyle(color:Color(0xFFCBD5E1))),
@@ -3518,7 +3540,7 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height:5),const Text('These details are copied into the request snapshot and will not be changed by OCR.',style:TextStyle(color:Color(0xFF94A3B8),fontSize:10)),
           ])),
           const SizedBox(height:16),
-          Text(isCode?'Redeem cost: $selected coins (₹$cost value)': 'Selected pack: ₹$selected',style:const TextStyle(color:Color(0xFF10B981),fontWeight:FontWeight.w900)),
+          Text(isCode?'Redeem cost: $selected coins (₹$cost value)':isBgmi?'Selected: ${bgmiPackData[selected]!['uc']} UC + ${bgmiPackData[selected]!['bonus']} Bonus UC • ₹$selected':'Cash payout amount: ₹$selected',style:const TextStyle(color:Color(0xFF10B981),fontWeight:FontWeight.w900)),
           const SizedBox(height:10),
           SizedBox(height:48,child:ElevatedButton(
             style:ElevatedButton.styleFrom(backgroundColor:const Color(0xFF10B981),foregroundColor:Colors.black),
@@ -3528,6 +3550,7 @@ class _HomeScreenState extends State<HomeScreen> {
               final holder=payoutMethod=='New Bank'?holderC.text.trim():_payoutHolder.trim();
               final account=payoutMethod=='New Bank'?accountC.text.trim():_payoutAccount.trim();
               final ifsc=(payoutMethod=='New Bank'?ifscC.text.trim():_payoutIfsc.trim()).toUpperCase();
+              if(isCash&&(selected<50||selected>_wallet))return _msg('Cash amount ₹50 se kam ya available wallet balance se zyada nahi ho sakta.');
               if(isCash&&payoutType=='UPI'&&(upi.isEmpty||!upi.contains('@')))return _msg('Valid UPI ID required.');
               if(isCash&&payoutType=='BANK'&&(holder.isEmpty||account.isEmpty||ifsc.length<8))return _msg('Complete valid bank details.');
               if(isBgmi&&(_bgmiId.trim().isEmpty||!RegExp(r'^\\d{10,11}$').hasMatch(_bgmiId.trim())||_ign.trim().isEmpty||_bgmiId=='Not Set'))return _msg('Profile mein valid BGMI Name aur 10/11 digit BGMI ID set karein.');
@@ -3541,6 +3564,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   'ifsc':payoutType=='BANK'?ifsc:'','bgmiId':isBgmi?_bgmiId.trim():'',
                   'bgmiName':isBgmi?_ign.trim():'','submittedAt':now,'snapshotVersion':1,
                   'packValue':selected,'currency':isCode?'COINS':'INR',
+                  'uc':isBgmi?bgmiPackData[selected]!['uc']:0,
+                  'bonusUc':isBgmi?bgmiPackData[selected]!['bonus']:0,
+                  'packLabel':isBgmi?'${bgmiPackData[selected]!['uc']} UC + ${bgmiPackData[selected]!['bonus']} Bonus UC • ₹$selected':isCode?'$selected Coins':'Custom Cash ₹$selected',
                 };
                 final balanceRes=await http.get(Uri.parse('$kDbUrl/users/${widget.uid}/${isCoinRedeem?'coins':'wallet'}.json?auth=${widget.token}')).timeout(const Duration(seconds:15));
                 if(balanceRes.statusCode!=200)throw Exception('Wallet balance fetch failed');
