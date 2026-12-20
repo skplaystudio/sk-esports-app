@@ -1477,7 +1477,7 @@ class _HomeScreenState extends State<HomeScreen> {
         Row(children: [
           Expanded(child: ElevatedButton(onPressed: _deposit, style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)), child: const Text('Add Money', style: TextStyle(color: Colors.black)))),
           const SizedBox(width: 8),
-          Expanded(child: OutlinedButton(onPressed: _withdraw, child: const Text('Withdraw'))),
+          Expanded(child: OutlinedButton(onPressed: () => _openWithdrawScreen('CASH'), child: const Text('Withdraw'))),
           const SizedBox(width: 8),
           if (!isAdmin) IconButton(tooltip: 'UPI / QR', onPressed: _deposit, icon: const Icon(Icons.qr_code_2, color: Color(0xFFF59E0B))),
           if (isSuperAdmin) IconButton(tooltip: 'Payment Settings', onPressed: _showPaymentSettingsDialog, icon: const Icon(Icons.settings, color: Color(0xFFF59E0B))),
