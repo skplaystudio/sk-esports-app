@@ -1498,7 +1498,7 @@ class _HomeScreenState extends State<HomeScreen> {
           SizedBox(height: 64, child: ListView(scrollDirection: Axis.horizontal, children: monthKeys.map((k)=>Container(width: 126, margin: const EdgeInsets.only(right: 8), child: Card(child: Padding(padding: const EdgeInsets.all(10), child: Column(mainAxisAlignment: MainAxisAlignment.center,crossAxisAlignment: CrossAxisAlignment.start,children:[Text(monthLabel(k),style: const TextStyle(fontSize: 12,color: Colors.grey)),const SizedBox(height: 4),Text('₹${monthly[k]}',style: const TextStyle(fontWeight: FontWeight.bold,color: Color(0xFF10B981),fontSize: 17))]))))).toList())),
         ],
         const Align(alignment: Alignment.centerLeft, child: Padding(padding: EdgeInsets.only(top: 12,bottom: 6), child: Text('ALL TRANSACTION HISTORY', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF59E0B))))),
-        Expanded(child: _txns.isEmpty ? const Center(child: Text('Abhi koi wallet transaction nahi hai.')) : ListView.builder(itemCount: _txns.length,itemBuilder: (_,i)=>ListTile(leading: const Icon(Icons.receipt_long,color: Color(0xFFF59E0B)),title: Text('${_txns[i]['title'] ?? 'Wallet Transaction'}'),subtitle: Text('${_txns[i]['sub'] ?? ''} • ${_txns[i]['status'] ?? ''}\\n${_formatHistoryDateTime(_txns[i])}'),trailing: Text('₹${_txns[i]['amt'] ?? 0}')))),
+        Expanded(child: _txns.isEmpty ? const Center(child: Text('Abhi koi wallet transaction nahi hai.')) : ListView.builder(itemCount: _txns.length,itemBuilder: (_,i)=>ListTile(leading: const Icon(Icons.receipt_long,color: Color(0xFFF59E0B)),title: Text('${_txns[i]['title'] ?? 'Wallet Transaction'}'),subtitle: Text('${_txns[i]['sub'] ?? ''} • ${_txns[i]['status'] ?? ''}\n${_formatHistoryDateTime(_txns[i])}'),trailing: Text('₹${_txns[i]['amt'] ?? 0}')))),
       ]),
     );
   }
@@ -3433,31 +3433,77 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _withdraw() {
     final upiC=TextEditingController(text:_upiId),holderC=TextEditingController(text:_payoutHolder),accountC=TextEditingController(text:_payoutAccount),ifscC=TextEditingController(text:_payoutIfsc),amtC=TextEditingController();
-    String type=_payoutType,method='Saved Account';bool saveDefault=false;
+    const payoutTypes=['UPI','BANK','GOOGLE_PLAY_CODE','BGMI_UC'];
+    String type=payoutTypes.contains(_payoutType)?_payoutType:'UPI',method='Saved Account';bool saveDefault=false;
     showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>AlertDialog(title:const Text('Withdraw Winnings'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-      DropdownButtonFormField<String>(value:method,decoration:const InputDecoration(labelText:'Payout account'),items:const ['Saved Account','Enter New Details'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>refresh(()=>method=v??method)),
-      DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'Payout type'),items:const ['UPI','BANK'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>refresh(()=>type=v??type)),
+      if(type=='UPI'||type=='BANK') DropdownButtonFormField<String>(value:method,decoration:const InputDecoration(labelText:'Payout account'),items:const ['Saved Account','Enter New Details'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>refresh(()=>method=v??method)),
+      DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'Payout type'),items:const [
+        DropdownMenuItem(value:'UPI',child:Text('UPI')),
+        DropdownMenuItem(value:'BANK',child:Text('Bank')),
+        DropdownMenuItem(value:'GOOGLE_PLAY_CODE',child:Text('Google Play Code')),
+        DropdownMenuItem(value:'BGMI_UC',child:Text('BGMI UC')),
+      ],onChanged:(v)=>refresh(()=>type=v??type)),
       if(type=='UPI')TextField(controller:upiC,decoration:const InputDecoration(labelText:'UPI ID')),
       if(type=='BANK')...[TextField(controller:holderC,decoration:const InputDecoration(labelText:'Account Holder Name')),TextField(controller:accountC,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Account Number')),TextField(controller:ifscC,textCapitalization:TextCapitalization.characters,decoration:const InputDecoration(labelText:'IFSC'))],
-      if(method=='Enter New Details')SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Save as default for next time'),value:saveDefault,onChanged:(v)=>refresh(()=>saveDefault=v)),
+      if(type=='GOOGLE_PLAY_CODE') const Padding(padding:EdgeInsets.symmetric(vertical:8),child:Text('Google Play code privately Rewards/History mein deliver hoga. Request approval ke baad.',style:TextStyle(fontSize:12,color:Colors.white70))),
+      if(type=='BGMI_UC') Container(width:double.infinity,margin:const EdgeInsets.symmetric(vertical:8),padding:const EdgeInsets.all(10),decoration:BoxDecoration(color:const Color(0xFF0D141F),borderRadius:BorderRadius.circular(8)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('BGMI delivery account (locked with request)',style:TextStyle(fontSize:11,color:Colors.white70)),const SizedBox(height:5),Text('Name: ${_ign.isEmpty?'Not set':_ign}',style:const TextStyle(fontWeight:FontWeight.bold)),Text('BGMI ID: ${_bgmiId.isEmpty?'Not set':_bgmiId}',style:const TextStyle(fontWeight:FontWeight.bold))])),
+      if((type=='UPI'||type=='BANK')&&method=='Enter New Details')SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Save as default for next time'),value:saveDefault,onChanged:(v)=>refresh(()=>saveDefault=v)),
       TextField(controller:amtC,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Amount (Min ₹50)')),
     ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),ElevatedButton(onPressed:()async{
       final amount=_num(amtC.text.trim()),upi=upiC.text.trim(),holder=holderC.text.trim(),account=accountC.text.trim(),ifsc=ifscC.text.trim().toUpperCase();
-      if(method=='Saved Account'&&type!=_payoutType)return _msg('Saved account ka payout type select karein.');
+      if((type=='UPI'||type=='BANK')&&method=='Saved Account'&&type!=_payoutType)return _msg('Saved account ka payout type select karein.');
       if(type=='UPI'&&(upi.isEmpty||!upi.contains('@')))return _msg('Valid UPI ID dalein.');
       if(type=='BANK'&&(holder.isEmpty||account.isEmpty||ifsc.length<8))return _msg('Valid bank details dalein.');
+      if(type=='BGMI_UC'&&(_bgmiId.trim().isEmpty||!RegExp(r'^\\d{10,11}$').hasMatch(_bgmiId.trim())||_ign.trim().isEmpty))return _msg('Pehle Profile mein BGMI Name aur valid BGMI ID save karein.');
       if(amount<50)return _msg('Minimum withdrawal ₹50 hai.');
       final br=await http.get(Uri.parse('$kDbUrl/users/${widget.uid}/wallet.json?auth=${widget.token}')).timeout(const Duration(seconds:15));
       if(br.statusCode!=200)return _msg('Wallet balance check nahi ho saka.');
       final balance=_num(jsonDecode(br.body));if(amount>balance)return _msg('Wallet mein itna balance nahi hai!');
       final id=DateTime.now().microsecondsSinceEpoch.toString(),now=DateTime.now().millisecondsSinceEpoch;
-      final payout=<String,dynamic>{'type':type,'upiId':type=='UPI'?upi:'','holderName':type=='BANK'?holder:'','accountNumber':type=='BANK'?account:'','ifsc':type=='BANK'?ifsc:'','submittedAt':now};
-      final patch=<String,dynamic>{'users/${widget.uid}/wallet':balance-amount,'users/${widget.uid}/txns/$id':{'title':'Withdrawal Request','sub':type=='UPI'?'$upi • Pending approval':'Bank withdrawal • Pending approval','amt':amount,'status':'DEBITED','createdAt':now},'withdrawals/$id':{'uid':widget.uid,'ign':_ign,'amt':amount,'status':'PENDING','walletDebited':true,'txnId':id,'createdAt':now,'payout':payout,'type':type,'upi':payout['upiId'],'holderName':payout['holderName'],'accountNumber':payout['accountNumber'],'ifsc':payout['ifsc'],'submittedAt':now}};
-      if(saveDefault&&method=='Enter New Details'){patch['users/${widget.uid}/payoutType']=type;patch['users/${widget.uid}/upiId']=payout['upiId'];patch['users/${widget.uid}/payoutHolder']=payout['holderName'];patch['users/${widget.uid}/payoutAccount']=payout['accountNumber'];patch['users/${widget.uid}/payoutIfsc']=payout['ifsc'];}
+      final payoutSnapshot=<String,dynamic>{
+        'type':type,
+        'upiId':type=='UPI'?upi:'',
+        'holderName':type=='BANK'?holder:'',
+        'accountNumber':type=='BANK'?account:'',
+        'ifsc':type=='BANK'?ifsc:'',
+        'bgmiId':type=='BGMI_UC'?_bgmiId.trim():'',
+        'bgmiName':type=='BGMI_UC'?_ign.trim():'',
+        'submittedAt':now,
+        'snapshotVersion':1,
+      };
+      final isRedeem=type=='GOOGLE_PLAY_CODE'||type=='BGMI_UC';
+      final request=<String,dynamic>{
+        'uid':widget.uid,'ign':_ign,'amt':amount,'status':'PENDING',
+        'walletDebited':true,'txnId':id,'createdAt':now,'submittedAt':now,
+        'type':type,'payoutSnapshot':payoutSnapshot,
+        'deliveryPolicy':type=='GOOGLE_PLAY_CODE'?'PRIVATE_USER_REWARDS_OR_ADMIN_DM':type=='BGMI_UC'?'BGMI_ID_NAME_SNAPSHOT':'MANUAL_PAYOUT',
+      };
+      if(type=='UPI'||type=='BANK'){
+        request['payout']=payoutSnapshot;
+        request['upi']=payoutSnapshot['upiId'];
+        request['holderName']=payoutSnapshot['holderName'];
+        request['accountNumber']=payoutSnapshot['accountNumber'];
+        request['ifsc']=payoutSnapshot['ifsc'];
+      }
+      final txnSub=type=='UPI'?'$upi • Pending approval':type=='BANK'?'Bank withdrawal • Pending approval':type=='GOOGLE_PLAY_CODE'?'Google Play Code • Pending delivery':'BGMI UC • Pending delivery';
+      final requestPath=isRedeem?'redeemRequests/$id':'withdrawals/$id';
+      final patch=<String,dynamic>{
+        'users/${widget.uid}/wallet':balance-amount,
+        'users/${widget.uid}/txns/$id':{'title':isRedeem?'Reward Redemption Request':'Withdrawal Request','sub':txnSub,'amt':amount,'status':'DEBITED','createdAt':now,'requestId':id,'requestType':type},
+        requestPath:request,
+      };
+      if(saveDefault&&method=='Enter New Details'&&(type=='UPI'||type=='BANK')){
+        patch['users/${widget.uid}/payoutType']=type;
+        patch['users/${widget.uid}/upiId']=payoutSnapshot['upiId'];
+        patch['users/${widget.uid}/payoutHolder']=payoutSnapshot['holderName'];
+        patch['users/${widget.uid}/payoutAccount']=payoutSnapshot['accountNumber'];
+        patch['users/${widget.uid}/payoutIfsc']=payoutSnapshot['ifsc'];
+      }
       final r=await http.patch(Uri.parse('$kDbUrl/.json?auth=${widget.token}'),body:jsonEncode(patch)).timeout(const Duration(seconds:20));
-      if(r.statusCode<200||r.statusCode>=300)return _msg('Withdrawal save/deduction failed (HTTP ${r.statusCode}).');
-      if(mounted)setState(()=>_wallet=balance-amount);if(ctx.mounted)Navigator.pop(ctx);_msg('₹$amount withdrawal pending. Payout details request ke saath save hain.');
-    },child:const Text('Withdraw'))])));
+      if(r.statusCode<200||r.statusCode>=300)return _msg('Request save/deduction failed (HTTP ${r.statusCode}).');
+      if(mounted)setState(()=>_wallet=balance-amount);if(ctx.mounted)Navigator.pop(ctx);
+      _msg(isRedeem?'₹$amount reward request pending. Delivery admin approval ke baad private hogi.':'₹$amount withdrawal pending. Payout snapshot request ke saath save hai.');
+    },child:const Text('Submit Request'))])));
   }
 
   void _editRoom(Map m) {
