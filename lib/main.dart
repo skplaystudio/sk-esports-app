@@ -1485,11 +1485,11 @@ class _HomeScreenState extends State<HomeScreen> {
         if (!isSuperAdmin) ...[
           const Align(alignment: Alignment.centerLeft, child: Padding(padding: EdgeInsets.only(top: 12, bottom: 7), child: Text('WITHDRAW OPTIONS', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11, letterSpacing: .7, color: Color(0xFFF59E0B))))),
           SizedBox(height: 88, child: Row(children: [
-            Expanded(child: _withdrawHubTile(Icons.account_balance_wallet, 'Cash Payout', 'UPI / Bank', '₹$_wallet', const Color(0xFF10B981), () => _openWithdrawScreen('CASH'))),
+            Expanded(child: _withdrawHubTile(Icons.account_balance_wallet, 'Cash Payout', 'Custom ₹50+', '₹$_wallet', const Color(0xFF10B981), () => _openWithdrawScreen('CASH'))),
             const SizedBox(width: 7),
-            Expanded(child: _withdrawHubTile(Icons.redeem, 'Redeem Code', 'Google Play', '$_coins coins', const Color(0xFFF59E0B), () => _openWithdrawScreen('GOOGLE_PLAY_CODE'))),
+            Expanded(child: _withdrawHubTile(Icons.redeem, 'Redeem Code', 'Google Play packs', '$_coins coins', const Color(0xFFF59E0B), () => _openWithdrawScreen('GOOGLE_PLAY_CODE'))),
             const SizedBox(width: 7),
-            Expanded(child: _withdrawHubTile(Icons.sports_esports, 'BGMI UC', 'UC Packs', 'BGMI ID', const Color(0xFF38BDF8), () => _openWithdrawScreen('BGMI_UC'))),
+            Expanded(child: _withdrawHubTile(Icons.sports_esports, 'BGMI UC', 'All 9 UC packs', 'BGMI ID', const Color(0xFF38BDF8), () => _openWithdrawScreen('BGMI_UC'))),
           ])),
         ],
         if (!isSuperAdmin) Row(children: [
@@ -4065,11 +4065,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   decoration: BoxDecoration(color: const Color(0xFF131E2E), borderRadius: BorderRadius.circular(8)),
                   child: Row(children: [
-                    const Text('TOP 3', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: .5)),
-                    const SizedBox(width: 10),
-                    Expanded(child: _compactMatchStat('#1', '₹$rank1', const Color(0xFFF59E0B))),
-                    Expanded(child: _compactMatchStat('#2', '₹$rank2', const Color(0xFFCBD5E1))),
-                    Expanded(child: _compactMatchStat('#3', '₹$rank3', const Color(0xFFCD7F32))),
+                    const Text('TOP 3 BONUS', style: TextStyle(color: Color(0xFFF59E0B), fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: .5)),
+                    const SizedBox(width: 8),
+                    Expanded(child: _compactMatchStat('#1', '₹$rank1 bonus', const Color(0xFFF59E0B))),
+                    Expanded(child: _compactMatchStat('#2', '₹$rank2 bonus', const Color(0xFFCBD5E1))),
+                    Expanded(child: _compactMatchStat('#3', '₹$rank3 bonus', const Color(0xFFCD7F32))),
                   ]),
                 ),
                 const SizedBox(height: 8),
