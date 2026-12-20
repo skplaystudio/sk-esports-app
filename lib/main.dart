@@ -1345,6 +1345,8 @@ class _HomeScreenState extends State<HomeScreen> {
     child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 13, color: accent), const SizedBox(width: 4), Text(value, style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w900))]),
   );
 
+  Widget _compactMatchStat(String label, String value, Color accent) => Padding(padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 5), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label, style: TextStyle(color: accent, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: .5)), const SizedBox(height: 3), Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w900))]));
+
   Widget _matchStat(String label, String value, Color accent) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
     decoration: BoxDecoration(color: const Color(0xFF131E2E), borderRadius: BorderRadius.circular(10), border: Border.all(color: const Color(0xFF1D2F45))),
@@ -3886,64 +3888,37 @@ class _HomeScreenState extends State<HomeScreen> {
           return Card(
             margin: const EdgeInsets.only(bottom: 12),
             child: Padding(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  Expanded(
-                    child: Text(
-                      '${m['title']} (${m['map']} • ${m['mode']})',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                    ),
-                  ),
-
+                Row(children: [
+                  Expanded(child: Text('${m['title']} (${m['map']} • ${m['mode']})', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14))),
+                  const SizedBox(width: 8),
+                  Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: (closed || _isMatchCompleted(m) ? const Color(0xFF64748B) : const Color(0xFF10B981)).withOpacity(.15), borderRadius: BorderRadius.circular(20)), child: Text(_isMatchCompleted(m) ? 'COMPLETED' : (closed ? 'CLOSED' : 'OPEN'), style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: _isMatchCompleted(m) || closed ? const Color(0xFF94A3B8) : const Color(0xFF10B981)))),
+                ]),
+                const SizedBox(height: 5),
+                Text(_smartMatchTime(m), style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 10),
+                Row(children: [
+                  Expanded(child:_compactMatchStat('POOL','₹${m['prize'] ?? m['prizePool'] ?? 0}',const Color(0xFFF59E0B))),
+                  Expanded(child:_compactMatchStat('KILL','₹${m['kill'] ?? 0}',const Color(0xFF10B981))),
+                  Expanded(child:_compactMatchStat('ENTRY','₹${m['fee'] ?? m['entryFee'] ?? 0}',const Color(0xFF94A3B8))),
+                  Expanded(child:_compactMatchStat('WIN','₹${m['winnerBonus'] ?? m['win'] ?? 0}',const Color(0xFF38BDF8))),
                 ]),
                 const SizedBox(height: 10),
-                Wrap(spacing:7,runSpacing:7,children: [
-                  SizedBox(width: (MediaQuery.of(context).size.width-55)/2,child:_matchStat('PRIZE POOL', '₹${m['prize'] ?? m['prizePool'] ?? 0}', const Color(0xFFF59E0B))),
-                  SizedBox(width: (MediaQuery.of(context).size.width-55)/2,child:_matchStat('PER KILL', '₹${m['kill'] ?? 0}', const Color(0xFF10B981))),
-                  SizedBox(width: (MediaQuery.of(context).size.width-55)/2,child:_matchStat('ENTRY FEE', '₹${m['fee'] ?? m['entryFee'] ?? 0}', const Color(0xFF94A3B8))),
-                  SizedBox(width: (MediaQuery.of(context).size.width-55)/2,child:_matchStat('WIN BONUS', '₹${m['winnerBonus'] ?? m['win'] ?? 0}', const Color(0xFF38BDF8))),
+                Row(children: [
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Text('${_matchPlayerCount(m)}/${m['slots']} slots', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10, fontWeight: FontWeight.w700)),
+                      const SizedBox(width: 8),
+                      InkWell(onTap:()=>_showPlayers(m), child: const Text('Players', style: TextStyle(color: Color(0xFF38BDF8), fontSize: 10, fontWeight: FontWeight.w800))),
+                    ]),
+                    const SizedBox(height: 5),
+                    ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(minHeight: 5, value: _num(m['slots']) <= 0 ? 0 : (_matchPlayerCount(m) / _num(m['slots'])).clamp(0.0, 1.0), backgroundColor: const Color(0xFF1D2F45), valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF10B981)))),
+                    if (joined && _slotNumberFor(m, widget.uid) > 0) Padding(padding: const EdgeInsets.only(top: 3), child: Text('YOUR SLOT #${_slotNumberFor(m, widget.uid)}', style: const TextStyle(color: Color(0xFF10B981), fontSize: 9, fontWeight: FontWeight.bold))),
+                  ])),
+                  const SizedBox(width: 10),
+                  ElevatedButton(style: ElevatedButton.styleFrom(minimumSize: const Size(76, 38), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), backgroundColor: joined ? const Color(0xFF10B981) : const Color(0xFFF59E0B), foregroundColor: Colors.black), onPressed: (joined || isFull || closed || _isMatchCompleted(m)) ? null : () => _startJoinAd(m), child: Text(joined ? 'JOINED' : (closed ? 'CLOSED' : (isFull ? 'FULL' : 'JOIN ₹${m['fee']}')), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 11))),
                 ]),
-                const SizedBox(height: 8),
-                Text('MATCH TIME  •  ${_smartMatchTime(m)}', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10, fontWeight: FontWeight.w600)),
-                if (_isMatchCompleted(m)) ...[
-                  const SizedBox(height: 5),
-                  Row(children: [
-                    Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3), decoration: BoxDecoration(color: const Color(0xFF10B981).withOpacity(.16), borderRadius: BorderRadius.circular(8)), child: const Text('COMPLETED', style: TextStyle(color: Color(0xFF10B981), fontSize: 10, fontWeight: FontWeight.bold))),
-                    const SizedBox(width: 8),
-                    Text('${_matchPlayerCount(m)}/${_num(m['slots'])} Players', style: const TextStyle(color: Colors.grey, fontSize: 11)),
-                  ]),
-                ],
-                Text('STATUS  •  ${_isMatchCompleted(m) ? 'COMPLETED' : (closed ? 'CLOSED' : 'OPEN')}', style: const TextStyle(fontSize: 11, color: Colors.amber)),
-                const SizedBox(height:8),
-                Align(alignment:Alignment.centerLeft,child:TextButton.icon(
-                  onPressed:()=>_showPlayers(m),
-                  icon:const Icon(Icons.groups_outlined,size:16),
-                  label:const Text('Players'),
-                )),
-
-                Row(
-                  children: [
-                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('${_matchPlayerCount(m)}/${m['slots']} SLOTS FILLED', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 9, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 5),
-                      ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(
-                        minHeight: 6,
-                        value: _num(m['slots']) <= 0 ? 0 : (_matchPlayerCount(m) / _num(m['slots'])).clamp(0.0, 1.0),
-                        backgroundColor: const Color(0xFF1D2F45),
-                        valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF10B981)),
-                      )),
-                      if (joined && _slotNumberFor(m, widget.uid) > 0) Padding(padding: const EdgeInsets.only(top: 4), child: Text('YOUR SLOT #${_slotNumberFor(m, widget.uid)}', style: const TextStyle(color: Color(0xFF10B981), fontSize: 9, fontWeight: FontWeight.bold))),
-                    ])),
-                    const SizedBox(width: 10),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(backgroundColor: joined ? const Color(0xFF10B981) : const Color(0xFFF59E0B), foregroundColor: Colors.black),
-                      onPressed: (joined || isFull || closed || _isMatchCompleted(m)) ? null : () => _startJoinAd(m),
-                      child: Text(joined ? 'JOINED' : (closed ? 'CLOSED' : (isFull ? 'FULL' : 'JOIN ₹${m['fee']}')), style: const TextStyle(fontWeight: FontWeight.w900)),
-                    ),
-                  ],
-                ),
-
               ]),
             ),
           );
