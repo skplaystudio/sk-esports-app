@@ -3884,7 +3884,14 @@ class _HomeScreenState extends State<HomeScreen> {
           final m = visibleMatches[i - leadingItems],
               joined = m['isJoined'] == true,
               isFull = _matchPlayerCount(m) >= _num(m['slots']),
-              closed = _matchClosed(m);
+              closed = _matchClosed(m),
+              prizeConfig = m['prizeConfig'],
+              rankPool = _num(prizeConfig is Map ? prizeConfig['rankPool'] : 0),
+              rankSplitRaw = prizeConfig is Map ? prizeConfig['rankSplit'] : null,
+              rankSplit = rankSplitRaw is List && rankSplitRaw.length >= 3 ? rankSplitRaw : const [0.50, 0.30, 0.20],
+              rank1 = (rankPool * (double.tryParse('${rankSplit[0]}') ?? 0.50)).floor(),
+              rank2 = (rankPool * (double.tryParse('${rankSplit[1]}') ?? 0.30)).floor(),
+              rank3 = (rankPool * (double.tryParse('${rankSplit[2]}') ?? 0.20)).floor();
           return Card(
             margin: const EdgeInsets.only(bottom: 12),
             child: Padding(
@@ -3904,7 +3911,20 @@ class _HomeScreenState extends State<HomeScreen> {
                   Expanded(child:_compactMatchStat('ENTRY','₹${m['fee'] ?? m['entryFee'] ?? 0}',const Color(0xFF94A3B8))),
                   Expanded(child:_compactMatchStat('WIN','₹${m['winnerBonus'] ?? m['win'] ?? 0}',const Color(0xFF38BDF8))),
                 ]),
-                const SizedBox(height: 10),
+                const SizedBox(height: 2),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  decoration: BoxDecoration(color: const Color(0xFF131E2E), borderRadius: BorderRadius.circular(8)),
+                  child: Row(children: [
+                    const Text('TOP 3', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: .5)),
+                    const SizedBox(width: 10),
+                    Expanded(child: _compactMatchStat('#1', '₹$rank1', const Color(0xFFF59E0B))),
+                    Expanded(child: _compactMatchStat('#2', '₹$rank2', const Color(0xFFCBD5E1))),
+                    Expanded(child: _compactMatchStat('#3', '₹$rank3', const Color(0xFFCD7F32))),
+                  ]),
+                ),
+                const SizedBox(height: 8),
                 Row(children: [
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
