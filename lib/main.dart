@@ -3432,78 +3432,144 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _withdraw() {
-    final upiC=TextEditingController(text:_upiId),holderC=TextEditingController(text:_payoutHolder),accountC=TextEditingController(text:_payoutAccount),ifscC=TextEditingController(text:_payoutIfsc),amtC=TextEditingController();
-    const payoutTypes=['UPI','BANK','GOOGLE_PLAY_CODE','BGMI_UC'];
-    String type=payoutTypes.contains(_payoutType)?_payoutType:'UPI',method='Saved Account';bool saveDefault=false;
-    showDialog(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>AlertDialog(title:const Text('Withdraw Winnings'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-      if(type=='UPI'||type=='BANK') DropdownButtonFormField<String>(value:method,decoration:const InputDecoration(labelText:'Payout account'),items:const ['Saved Account','Enter New Details'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>refresh(()=>method=v??method)),
-      DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'Payout type'),items:const [
-        DropdownMenuItem(value:'UPI',child:Text('UPI')),
-        DropdownMenuItem(value:'BANK',child:Text('Bank')),
-        DropdownMenuItem(value:'GOOGLE_PLAY_CODE',child:Text('Google Play Code')),
-        DropdownMenuItem(value:'BGMI_UC',child:Text('BGMI UC')),
-      ],onChanged:(v)=>refresh(()=>type=v??type)),
-      if(type=='UPI')TextField(controller:upiC,decoration:const InputDecoration(labelText:'UPI ID')),
-      if(type=='BANK')...[TextField(controller:holderC,decoration:const InputDecoration(labelText:'Account Holder Name')),TextField(controller:accountC,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Account Number')),TextField(controller:ifscC,textCapitalization:TextCapitalization.characters,decoration:const InputDecoration(labelText:'IFSC'))],
-      if(type=='GOOGLE_PLAY_CODE') const Padding(padding:EdgeInsets.symmetric(vertical:8),child:Text('Google Play code privately Rewards/History mein deliver hoga. Request approval ke baad.',style:TextStyle(fontSize:12,color:Colors.white70))),
-      if(type=='BGMI_UC') Container(width:double.infinity,margin:const EdgeInsets.symmetric(vertical:8),padding:const EdgeInsets.all(10),decoration:BoxDecoration(color:const Color(0xFF0D141F),borderRadius:BorderRadius.circular(8)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('BGMI delivery account (locked with request)',style:TextStyle(fontSize:11,color:Colors.white70)),const SizedBox(height:5),Text('Name: ${_ign.isEmpty?'Not set':_ign}',style:const TextStyle(fontWeight:FontWeight.bold)),Text('BGMI ID: ${_bgmiId.isEmpty?'Not set':_bgmiId}',style:const TextStyle(fontWeight:FontWeight.bold))])),
-      if((type=='UPI'||type=='BANK')&&method=='Enter New Details')SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Save as default for next time'),value:saveDefault,onChanged:(v)=>refresh(()=>saveDefault=v)),
-      TextField(controller:amtC,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Amount (Min ₹50)')),
-    ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),ElevatedButton(onPressed:()async{
-      final amount=_num(amtC.text.trim()),upi=upiC.text.trim(),holder=holderC.text.trim(),account=accountC.text.trim(),ifsc=ifscC.text.trim().toUpperCase();
-      if((type=='UPI'||type=='BANK')&&method=='Saved Account'&&type!=_payoutType)return _msg('Saved account ka payout type select karein.');
-      if(type=='UPI'&&(upi.isEmpty||!upi.contains('@')))return _msg('Valid UPI ID dalein.');
-      if(type=='BANK'&&(holder.isEmpty||account.isEmpty||ifsc.length<8))return _msg('Valid bank details dalein.');
-      if(type=='BGMI_UC'&&(_bgmiId.trim().isEmpty||!RegExp(r'^\\d{10,11}$').hasMatch(_bgmiId.trim())||_ign.trim().isEmpty))return _msg('Pehle Profile mein BGMI Name aur valid BGMI ID save karein.');
-      if(amount<50)return _msg('Minimum withdrawal ₹50 hai.');
-      final br=await http.get(Uri.parse('$kDbUrl/users/${widget.uid}/wallet.json?auth=${widget.token}')).timeout(const Duration(seconds:15));
-      if(br.statusCode!=200)return _msg('Wallet balance check nahi ho saka.');
-      final balance=_num(jsonDecode(br.body));if(amount>balance)return _msg('Wallet mein itna balance nahi hai!');
-      final id=DateTime.now().microsecondsSinceEpoch.toString(),now=DateTime.now().millisecondsSinceEpoch;
-      final payoutSnapshot=<String,dynamic>{
-        'type':type,
-        'upiId':type=='UPI'?upi:'',
-        'holderName':type=='BANK'?holder:'',
-        'accountNumber':type=='BANK'?account:'',
-        'ifsc':type=='BANK'?ifsc:'',
-        'bgmiId':type=='BGMI_UC'?_bgmiId.trim():'',
-        'bgmiName':type=='BGMI_UC'?_ign.trim():'',
-        'submittedAt':now,
-        'snapshotVersion':1,
-      };
-      final isRedeem=type=='GOOGLE_PLAY_CODE'||type=='BGMI_UC';
-      final request=<String,dynamic>{
-        'uid':widget.uid,'ign':_ign,'amt':amount,'status':'PENDING',
-        'walletDebited':true,'txnId':id,'createdAt':now,'submittedAt':now,
-        'type':type,'payoutSnapshot':payoutSnapshot,
-        'deliveryPolicy':type=='GOOGLE_PLAY_CODE'?'PRIVATE_USER_REWARDS_OR_ADMIN_DM':type=='BGMI_UC'?'BGMI_ID_NAME_SNAPSHOT':'MANUAL_PAYOUT',
-      };
-      if(type=='UPI'||type=='BANK'){
-        request['payout']=payoutSnapshot;
-        request['upi']=payoutSnapshot['upiId'];
-        request['holderName']=payoutSnapshot['holderName'];
-        request['accountNumber']=payoutSnapshot['accountNumber'];
-        request['ifsc']=payoutSnapshot['ifsc'];
-      }
-      final txnSub=type=='UPI'?'$upi • Pending approval':type=='BANK'?'Bank withdrawal • Pending approval':type=='GOOGLE_PLAY_CODE'?'Google Play Code • Pending delivery':'BGMI UC • Pending delivery';
-      final requestPath=isRedeem?'redeemRequests/$id':'withdrawals/$id';
-      final patch=<String,dynamic>{
-        'users/${widget.uid}/wallet':balance-amount,
-        'users/${widget.uid}/txns/$id':{'title':isRedeem?'Reward Redemption Request':'Withdrawal Request','sub':txnSub,'amt':amount,'status':'DEBITED','createdAt':now,'requestId':id,'requestType':type},
-        requestPath:request,
-      };
-      if(saveDefault&&method=='Enter New Details'&&(type=='UPI'||type=='BANK')){
-        patch['users/${widget.uid}/payoutType']=type;
-        patch['users/${widget.uid}/upiId']=payoutSnapshot['upiId'];
-        patch['users/${widget.uid}/payoutHolder']=payoutSnapshot['holderName'];
-        patch['users/${widget.uid}/payoutAccount']=payoutSnapshot['accountNumber'];
-        patch['users/${widget.uid}/payoutIfsc']=payoutSnapshot['ifsc'];
-      }
-      final r=await http.patch(Uri.parse('$kDbUrl/.json?auth=${widget.token}'),body:jsonEncode(patch)).timeout(const Duration(seconds:20));
-      if(r.statusCode<200||r.statusCode>=300)return _msg('Request save/deduction failed (HTTP ${r.statusCode}).');
-      if(mounted)setState(()=>_wallet=balance-amount);if(ctx.mounted)Navigator.pop(ctx);
-      _msg(isRedeem?'₹$amount reward request pending. Delivery admin approval ke baad private hogi.':'₹$amount withdrawal pending. Payout snapshot request ke saath save hai.');
-    },child:const Text('Submit Request'))])));
+    Navigator.push(context, MaterialPageRoute(builder: (_) => Scaffold(
+      backgroundColor: const Color(0xFF06090E),
+      appBar: AppBar(title: const Text('Withdraw Hub'), backgroundColor: const Color(0xFF0D141F)),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        const Text('Choose how you want to use your winnings', style: TextStyle(color: Color(0xFF94A3B8))),
+        const SizedBox(height: 14),
+        _withdrawHubTile(Icons.account_balance_wallet, 'Cash Payout', 'UPI / Bank transfer', 'Available ₹$_wallet', const Color(0xFF10B981), () => _openWithdrawScreen('CASH')),
+        _withdrawHubTile(Icons.redeem, 'Redeem Code', 'Google Play gift code', '$_coins coins • 1,000 coins = ₹10', const Color(0xFFF59E0B), () => _openWithdrawScreen('GOOGLE_PLAY_CODE')),
+        _withdrawHubTile(Icons.sports_esports, 'BGMI UC', 'UC delivered to your locked BGMI account', 'Name: $_ign • ID: $_bgmiId', const Color(0xFF38BDF8), () => _openWithdrawScreen('BGMI_UC')),
+      ]),
+    )));
+  }
+
+  Widget _withdrawHubTile(IconData icon, String title, String subtitle, String balance, Color color, VoidCallback onTap) => Card(
+    color: const Color(0xFF0D141F), child: ListTile(
+      contentPadding: const EdgeInsets.all(14), leading: CircleAvatar(backgroundColor: color.withOpacity(.15), child: Icon(icon,color:color)),
+      title: Text(title,style:const TextStyle(fontWeight:FontWeight.w900,color:Colors.white)),
+      subtitle: Padding(padding:const EdgeInsets.only(top:4),child:Text(subtitle,style:const TextStyle(color:Color(0xFF94A3B8),fontSize:11))),
+      trailing: const Icon(Icons.chevron_right,color:Color(0xFF94A3B8)),
+      onTap:onTap,
+    ));
+
+  void _openWithdrawScreen(String type) {
+    final isCash = type == 'CASH', isCode = type == 'GOOGLE_PLAY_CODE', isBgmi = type == 'BGMI_UC';
+    final upiC=TextEditingController(text:_upiId),holderC=TextEditingController(text:_payoutHolder),accountC=TextEditingController(text:_payoutAccount),ifscC=TextEditingController(text:_payoutIfsc);
+    String payoutMethod = _payoutType == 'BANK' ? 'Saved Bank' : 'Saved UPI';
+    bool saveDefault = false, submitting = false;
+    int selected = isCode ? 1000 : 50;
+    final packs = isCode ? const [1000,2000,5000,10000] : isBgmi ? const [50,100,200,500] : const [50,100,200,500,1000];
+    Navigator.push(context, MaterialPageRoute(builder: (screenContext) => StatefulBuilder(builder: (screenContext, refresh) {
+      final cost = isCode ? selected ~/ 100 : selected;
+      final enough = isCode ? _coins >= selected : _wallet >= selected;
+      final title = isCash ? 'Cash Payout' : isCode ? 'Redeem Code' : 'BGMI UC';
+      return Scaffold(
+        backgroundColor: const Color(0xFF06090E),
+        appBar: AppBar(title: Text(title),backgroundColor:const Color(0xFF0D141F)),
+        body: SafeArea(child: ListView(padding:const EdgeInsets.all(16),children:[
+          Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:const Color(0xFF0D141F),borderRadius:BorderRadius.circular(14),border:Border.all(color:const Color(0xFF1D2F45))),child:Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
+            Text(isCode?'AVAILABLE COINS':'AVAILABLE CASH',style:const TextStyle(color:Color(0xFF94A3B8),fontSize:11,fontWeight:FontWeight.w800)),
+            Text(isCode?'$_coins Coins':'₹$_wallet',style:const TextStyle(color:Color(0xFF10B981),fontSize:20,fontWeight:FontWeight.w900)),
+          ])),
+          const SizedBox(height:18),
+          const Text('SELECT PACK',style:TextStyle(color:Color(0xFFF59E0B),fontWeight:FontWeight.w900,fontSize:11,letterSpacing:.8)),
+          const SizedBox(height:8),
+          GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:2,mainAxisSpacing:9,crossAxisSpacing:9,childAspectRatio:2.15,children:packs.map((p){
+            final active=p==selected;
+            final label=isCode?'$p Coins • ₹${p~/100}': '₹$p';
+            return InkWell(onTap:()=>refresh(()=>selected=p),borderRadius:BorderRadius.circular(12),child:Container(decoration:BoxDecoration(color:active?const Color(0xFF12352D):const Color(0xFF0D141F),borderRadius:BorderRadius.circular(12),border:Border.all(color:active?const Color(0xFF10B981):const Color(0xFF1D2F45),width:active?1.5:1)),child:Center(child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Text(label,style:TextStyle(color:active?const Color(0xFF10B981):Colors.white,fontWeight:FontWeight.w900)),if(isBgmi)const Text('UC pack request',style:TextStyle(color:Color(0xFF94A3B8),fontSize:9))]))));
+          }).toList()),
+          const SizedBox(height:18),
+          if(isCash)...[
+            DropdownButtonFormField<String>(value:payoutMethod,decoration:const InputDecoration(labelText:'Payout account',border:OutlineInputBorder()),items:const [
+              DropdownMenuItem(value:'Saved UPI',child:Text('Saved Account • UPI')),
+              DropdownMenuItem(value:'New UPI',child:Text('New UPI')),
+              DropdownMenuItem(value:'Saved Bank',child:Text('Saved Account • Bank')),
+              DropdownMenuItem(value:'New Bank',child:Text('New Bank')),
+            ],onChanged:(v)=>refresh(()=>payoutMethod=v??payoutMethod)),
+            const SizedBox(height:10),
+            if(payoutMethod=='Saved UPI')Text('Saved UPI: ${_upiId.isEmpty?'Not saved':_upiId}',style:const TextStyle(color:Color(0xFFCBD5E1))),
+            if(payoutMethod=='New UPI')TextField(controller:upiC,decoration:const InputDecoration(labelText:'UPI ID',border:OutlineInputBorder())),
+            if(payoutMethod=='Saved Bank')Text('Saved Bank: ${_payoutAccount.isEmpty?'Not saved': '••••${_payoutAccount.length>4?_payoutAccount.substring(_payoutAccount.length-4):_payoutAccount}'}',style:const TextStyle(color:Color(0xFFCBD5E1))),
+            if(payoutMethod=='New Bank')...[
+              TextField(controller:holderC,decoration:const InputDecoration(labelText:'Account Holder Name',border:OutlineInputBorder())),
+              const SizedBox(height:8),TextField(controller:accountC,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Account Number',border:OutlineInputBorder())),
+              const SizedBox(height:8),TextField(controller:ifscC,textCapitalization:TextCapitalization.characters,decoration:const InputDecoration(labelText:'IFSC',border:OutlineInputBorder())),
+            ],
+            SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Save as default',style:TextStyle(color:Colors.white)),value:saveDefault,onChanged:(v)=>refresh(()=>saveDefault=v)),
+          ],
+          if(isCode)Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:const Color(0xFF0D141F),borderRadius:BorderRadius.circular(10)),child:const Text('Minimum redemption: 1,000 coins = ₹10. Google Play codes will be delivered privately in Rewards History or by Admin Bot DM. Codes are never written to public match/player nodes.',style:TextStyle(color:Color(0xFFCBD5E1),fontSize:12))),
+          if(isBgmi)Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:const Color(0xFF0D141F),borderRadius:BorderRadius.circular(10),border:Border.all(color:const Color(0xFF1D2F45))),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            const Text('LOCKED BGMI DELIVERY ACCOUNT',style:TextStyle(color:Color(0xFF38BDF8),fontWeight:FontWeight.w900,fontSize:10)),
+            const SizedBox(height:8),Text('BGMI Name: $_ign',style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),
+            Text('BGMI ID: $_bgmiId',style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),
+            const SizedBox(height:5),const Text('These details are copied into the request snapshot and will not be changed by OCR.',style:TextStyle(color:Color(0xFF94A3B8),fontSize:10)),
+          ])),
+          const SizedBox(height:16),
+          Text(isCode?'Redeem cost: $selected coins (₹$cost value)': 'Selected pack: ₹$selected',style:const TextStyle(color:Color(0xFF10B981),fontWeight:FontWeight.w900)),
+          const SizedBox(height:10),
+          SizedBox(height:48,child:ElevatedButton(
+            style:ElevatedButton.styleFrom(backgroundColor:const Color(0xFF10B981),foregroundColor:Colors.black),
+            onPressed:!enough||submitting?null:()async{
+              String payoutType=isCash?(payoutMethod.endsWith('UPI')?'UPI':'BANK'):type;
+              final upi=payoutMethod=='New UPI'?upiC.text.trim():_upiId.trim();
+              final holder=payoutMethod=='New Bank'?holderC.text.trim():_payoutHolder.trim();
+              final account=payoutMethod=='New Bank'?accountC.text.trim():_payoutAccount.trim();
+              final ifsc=(payoutMethod=='New Bank'?ifscC.text.trim():_payoutIfsc.trim()).toUpperCase();
+              if(isCash&&payoutType=='UPI'&&(upi.isEmpty||!upi.contains('@')))return _msg('Valid UPI ID required.');
+              if(isCash&&payoutType=='BANK'&&(holder.isEmpty||account.isEmpty||ifsc.length<8))return _msg('Complete valid bank details.');
+              if(isBgmi&&(_bgmiId.trim().isEmpty||!RegExp(r'^\\d{10,11}$').hasMatch(_bgmiId.trim())||_ign.trim().isEmpty||_bgmiId=='Not Set'))return _msg('Profile mein valid BGMI Name aur 10/11 digit BGMI ID set karein.');
+              refresh(()=>submitting=true);
+              try{
+                final now=DateTime.now().millisecondsSinceEpoch,id=DateTime.now().microsecondsSinceEpoch.toString();
+                final isCoinRedeem=isCode,amountInRupees=isCode?selected~/100:selected;
+                final payoutSnapshot=<String,dynamic>{
+                  'type':payoutType,'upiId':payoutType=='UPI'?upi:'',
+                  'holderName':payoutType=='BANK'?holder:'','accountNumber':payoutType=='BANK'?account:'',
+                  'ifsc':payoutType=='BANK'?ifsc:'','bgmiId':isBgmi?_bgmiId.trim():'',
+                  'bgmiName':isBgmi?_ign.trim():'','submittedAt':now,'snapshotVersion':1,
+                  'packValue':selected,'currency':isCode?'COINS':'INR',
+                };
+                final balanceRes=await http.get(Uri.parse('$kDbUrl/users/${widget.uid}/${isCoinRedeem?'coins':'wallet'}.json?auth=${widget.token}')).timeout(const Duration(seconds:15));
+                if(balanceRes.statusCode!=200)throw Exception('Wallet balance fetch failed');
+                final freshBalance=_num(jsonDecode(balanceRes.body));
+                final debit=isCoinRedeem?selected:selected;
+                if(freshBalance<debit)throw Exception(isCoinRedeem?'Not enough coins':'Not enough cash balance');
+                final request=<String,dynamic>{
+                  'uid':widget.uid,'ign':_ign,'amt':amountInRupees,'status':'PENDING',
+                  'walletDebited':!isCoinRedeem,'coinsDebited':isCoinRedeem?selected:0,
+                  'txnId':id,'createdAt':now,'submittedAt':now,'type':payoutType,
+                  'productType':type,'payoutSnapshot':payoutSnapshot,
+                  'deliveryPolicy':isCode?'PRIVATE_USER_REWARDS_HISTORY_OR_ADMIN_BOT_DM':isBgmi?'BGMI_ID_NAME_IMMUTABLE_SNAPSHOT':'MANUAL_PAYOUT',
+                };
+                if(isCash)request.addAll({'payout':payoutSnapshot,'upi':payoutSnapshot['upiId'],'holderName':payoutSnapshot['holderName'],'accountNumber':payoutSnapshot['accountNumber'],'ifsc':payoutSnapshot['ifsc']});
+                final path=isCash?'withdrawals/$id':'redeemRequests/$id';
+                final txn=<String,dynamic>{'title':isCode?'Google Play Code Request':isBgmi?'BGMI UC Request':'Cash Payout Request','sub':isCode?'$selected coins • Private code delivery pending':isBgmi?'BGMI UC • Delivery pending':'$payoutType • Pending approval','amt':amountInRupees,'coinAmount':isCoinRedeem?selected:0,'status':'DEBITED','createdAt':now,'requestId':id,'requestType':payoutType};
+                final patch=<String,dynamic>{
+                  'users/${widget.uid}/${isCoinRedeem?'coins':'wallet'}':freshBalance-debit,
+                  'users/${widget.uid}/txns/$id':txn,path:request,
+                };
+                if(isCash&&saveDefault&&(payoutMethod=='New UPI'||payoutMethod=='New Bank')){
+                  patch['users/${widget.uid}/payoutType']=payoutType;
+                  patch['users/${widget.uid}/upiId']=payoutType=='UPI'?upi:_upiId;
+                  patch['users/${widget.uid}/payoutHolder']=payoutType=='BANK'?holder:'';
+                  patch['users/${widget.uid}/payoutAccount']=payoutType=='BANK'?account:'';
+                  patch['users/${widget.uid}/payoutIfsc']=payoutType=='BANK'?ifsc:'';
+                }
+                final save=await http.patch(Uri.parse('$kDbUrl/.json?auth=${widget.token}'),body:jsonEncode(patch)).timeout(const Duration(seconds:20));
+                if(save.statusCode<200||save.statusCode>=300)throw Exception('Request save failed HTTP ${save.statusCode}');
+                if(mounted)setState(()=>isCoinRedeem?_coins=freshBalance-debit:_wallet=freshBalance-debit);
+                if(screenContext.mounted){Navigator.pop(screenContext);_msg(isCode?'Redeem request submitted. Code will be delivered privately after approval.':'Request submitted successfully.');}
+              }catch(e){refresh(()=>submitting=false);_msg('Request failed: $e');}
+            },
+            child:Text(submitting?'SUBMITTING...':isCode?'REDEEM PRIVATELY':isBgmi?'REQUEST UC':'SUBMIT PAYOUT',style:const TextStyle(fontWeight:FontWeight.w900)),
+          )),
+          if(!enough)const Padding(padding:EdgeInsets.only(top:8),child:Text('Insufficient balance for this pack.',style:TextStyle(color:Colors.redAccent,fontSize:11))),
+        ])),
+      );
+    })));
   }
 
   void _editRoom(Map m) {
