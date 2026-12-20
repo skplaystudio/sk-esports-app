@@ -3859,9 +3859,6 @@ class _HomeScreenState extends State<HomeScreen> {
         padding: const EdgeInsets.all(12),
         itemCount: visibleMatches.length + leadingItems,
         itemBuilder: (_, i) {
-          if (showSuperAdminShortcuts && i == (showPromo ? 1 : 0)) {
-            return _adminQuickActions();
-          }
           if (showPromo && i == 0) {
             return Card(
               margin: const EdgeInsets.only(bottom: 12),
@@ -3884,8 +3881,7 @@ class _HomeScreenState extends State<HomeScreen> {
           final m = visibleMatches[i - leadingItems],
               joined = m['isJoined'] == true,
               isFull = _matchPlayerCount(m) >= _num(m['slots']),
-              closed = _matchClosed(m),
-              roomReady = _roomAvailable(m);
+              closed = _matchClosed(m);
           return Card(
             margin: const EdgeInsets.only(bottom: 12),
             child: Padding(
@@ -3901,12 +3897,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
                 ]),
                 const SizedBox(height: 10),
-                Row(children: [
-                  Expanded(child: _matchStat('PRIZE POOL', '₹${m['prize'] ?? m['prizePool'] ?? 0}', const Color(0xFFF59E0B))),
-                  const SizedBox(width: 7),
-                  Expanded(child: _matchStat('PER KILL', '₹${m['kill'] ?? 0}', const Color(0xFF10B981))),
-                  const SizedBox(width: 7),
-                  Expanded(child: _matchStat('WINNER BONUS', '₹${m['winnerBonus'] ?? m['win'] ?? 0}', const Color(0xFF38BDF8))),
+                Wrap(spacing:7,runSpacing:7,children: [
+                  SizedBox(width: (MediaQuery.of(context).size.width-55)/2,child:_matchStat('PRIZE POOL', '₹${m['prize'] ?? m['prizePool'] ?? 0}', const Color(0xFFF59E0B))),
+                  SizedBox(width: (MediaQuery.of(context).size.width-55)/2,child:_matchStat('PER KILL', '₹${m['kill'] ?? 0}', const Color(0xFF10B981))),
+                  SizedBox(width: (MediaQuery.of(context).size.width-55)/2,child:_matchStat('ENTRY FEE', '₹${m['fee'] ?? m['entryFee'] ?? 0}', const Color(0xFF94A3B8))),
+                  SizedBox(width: (MediaQuery.of(context).size.width-55)/2,child:_matchStat('WIN BONUS', '₹${m['winnerBonus'] ?? m['win'] ?? 0}', const Color(0xFF38BDF8))),
                 ]),
                 const SizedBox(height: 8),
                 Text('MATCH TIME  •  ${_smartMatchTime(m)}', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10, fontWeight: FontWeight.w600)),
@@ -3918,7 +3913,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     Text('${_matchPlayerCount(m)}/${_num(m['slots'])} Players', style: const TextStyle(color: Colors.grey, fontSize: 11)),
                   ]),
                 ],
-                Text('Join: ${_isMatchCompleted(m) ? 'COMPLETED' : (closed ? 'CLOSED' : 'OPEN')} • Room: ${roomReady ? 'RELEASED' : '15 min before match'}', style: const TextStyle(fontSize: 11, color: Colors.amber)),
+                Text('STATUS  •  ${_isMatchCompleted(m) ? 'COMPLETED' : (closed ? 'CLOSED' : 'OPEN')}', style: const TextStyle(fontSize: 11, color: Colors.amber)),
                 const SizedBox(height:8),
                 Align(alignment:Alignment.centerLeft,child:TextButton.icon(
                   onPressed:()=>_showPlayers(m),
@@ -3940,15 +3935,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       if (joined && _slotNumberFor(m, widget.uid) > 0) Padding(padding: const EdgeInsets.only(top: 4), child: Text('YOUR SLOT #${_slotNumberFor(m, widget.uid)}', style: const TextStyle(color: Color(0xFF10B981), fontSize: 9, fontWeight: FontWeight.bold))),
                     ])),
                     const SizedBox(width: 10),
-                    if (joined) ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981), foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10)),
-                      onPressed: () => _showRoomAfterAd(m),
-                      icon: const Icon(Icons.vpn_key, size: 15),
-                      label: const Text('ROOM ID & PASS\n(NO AD)', textAlign: TextAlign.center, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900)),
-                    ) else ElevatedButton(
-                      style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFF59E0B), foregroundColor: Colors.black),
-                      onPressed: (isFull || closed) ? null : () => _startJoinAd(m),
-                      child: Text(closed ? 'CLOSED' : (isFull ? 'FULL' : 'JOIN ₹${m['fee']}'), style: const TextStyle(fontWeight: FontWeight.w900)),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(backgroundColor: joined ? const Color(0xFF10B981) : const Color(0xFFF59E0B), foregroundColor: Colors.black),
+                      onPressed: (joined || isFull || closed || _isMatchCompleted(m)) ? null : () => _startJoinAd(m),
+                      child: Text(joined ? 'JOINED' : (closed ? 'CLOSED' : (isFull ? 'FULL' : 'JOIN ₹${m['fee']}')), style: const TextStyle(fontWeight: FontWeight.w900)),
                     ),
                   ],
                 ),
