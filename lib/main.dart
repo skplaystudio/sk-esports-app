@@ -3555,18 +3555,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 ));
                 if(confirmed==true){
                   final newName=nameC.text.trim(),newId=idC.text.trim();
-                  if(newName.isEmpty||!RegExp(r'^\d{11}$').hasMatch(newId)){
+                  if(newName.isEmpty||!RegExp(r'^\\d{11}$').hasMatch(newId)){
                     _msg('BGMI Name aur exact 11-digit BGMI ID enter karein.');
                   }else{
                     try{
                       final freshToken=await _freshAdminToken();
-                      final save=await http.patch(
-                        Uri.parse('$kDbUrl/users/${widget.uid}.json?auth=${Uri.encodeQueryComponent(freshToken)}'),
-                        body:jsonEncode({'ign':newName,'bgmiId':newId}),
-                      ).timeout(const Duration(seconds:20));
-                      if(save.statusCode<200||save.statusCode>=300)throw Exception('Profile save failed (HTTP ${save.statusCode})');
-                      if(mounted){setState(()=>{_ign=newName,_bgmiId=newId});_msg('BGMI delivery ID updated. New UC requests mein ye ID use hogi.');}
-                    }catch(e){_msg('ID update nahi hui: $e');}
+                      final save=await http.patch(Uri.parse('$kDbUrl/users/${widget.uid}.json?auth=${Uri.encodeQueryComponent(freshToken)}'),body:jsonEncode({'ign':newName,'bgmiId':newId})).timeout(const Duration(seconds:20));
+                      if(save.statusCode<200||save.statusCode>=300)throw Exception('Profile save failed HTTP ${save.statusCode}');
+                      if(mounted){setState(()=>{_ign=newName,_bgmiId=newId});_msg('BGMI delivery ID updated for future UC requests.');}
+                    }catch(e){_msg('ID update failed: $e');}
                   }
                 }
                 nameC.dispose();idC.dispose();
