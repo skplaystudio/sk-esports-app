@@ -1483,12 +1483,12 @@ class _HomeScreenState extends State<HomeScreen> {
           if (isSuperAdmin) IconButton(tooltip: 'Payment Settings', onPressed: _showPaymentSettingsDialog, icon: const Icon(Icons.settings, color: Color(0xFFF59E0B))),
         ]),
         const Align(alignment: Alignment.centerLeft, child: Padding(padding: EdgeInsets.only(top: 12, bottom: 7), child: Text('WITHDRAW OPTIONS', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11, letterSpacing: .7, color: Color(0xFFF59E0B))))),
-        SizedBox(height: 132, child: Row(children: [
-          Expanded(child: _withdrawHubTile(Icons.account_balance_wallet, 'Cash Payout', 'Custom ₹50+', '₹$_wallet', const Color(0xFF10B981), () => _openWithdrawScreen('CASH'))),
+        SizedBox(height: 144, child: Row(children: [
+          Expanded(child: _withdrawHubTile(Icons.account_balance_wallet, 'Cash Payout', 'UPI / Bank • Custom ₹50+ • No packs', '₹$_wallet', const Color(0xFF10B981), () => _openWithdrawScreen('CASH'))),
           const SizedBox(width: 7),
-          Expanded(child: _withdrawHubTile(Icons.redeem, 'Redeem Code', 'Google Play packs', '$_coins coins', const Color(0xFFF59E0B), () => _openWithdrawScreen('GOOGLE_PLAY_CODE'))),
+          Expanded(child: _withdrawHubTile(Icons.redeem, 'Redeem Code', 'Google Play • ₹10 / ₹20 / ₹50 / ₹100 / ₹250 / ₹500', '$_coins coins', const Color(0xFFF59E0B), () => _openWithdrawScreen('GOOGLE_PLAY_CODE'))),
           const SizedBox(width: 7),
-          Expanded(child: _withdrawHubTile(Icons.sports_esports, 'BGMI UC', 'All 9 UC packs', 'BGMI ID', const Color(0xFF38BDF8), () => _openWithdrawScreen('BGMI_UC'))),
+          Expanded(child: _withdrawHubTile(Icons.sports_esports, 'BGMI UC', 'All 9 UC packs • Change ID', 'BGMI ID', const Color(0xFF38BDF8), () => _openWithdrawScreen('BGMI_UC'))),
         ])),
         if (!isSuperAdmin) Row(children: [
           Expanded(child: _walletMetric('All-time Credits', '₹$credits', Icons.trending_up, const Color(0xFF10B981))),
@@ -3449,7 +3449,7 @@ class _HomeScreenState extends State<HomeScreen> {
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
       child: Container(
-        constraints: const BoxConstraints(minHeight: 132),
+        constraints: const BoxConstraints(minHeight: 144),
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 10),
         decoration: BoxDecoration(
           gradient: LinearGradient(
