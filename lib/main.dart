@@ -3437,101 +3437,184 @@ class _HomeScreenState extends State<HomeScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF0D141F),
+      backgroundColor: const Color(0xFF071326),
+      barrierColor: Colors.black.withOpacity(.68),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+        side: BorderSide(color: Color(0xFF183653), width: 1.2),
       ),
       builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(child: Container(width: 42, height: 4, decoration: BoxDecoration(color: const Color(0xFF475569), borderRadius: BorderRadius.circular(8)))),
-              const SizedBox(height: 18),
-              const Text('WITHDRAW OPTIONS', style: TextStyle(color: Color(0xFFF59E0B), fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: .8)),
-              const SizedBox(height: 12),
-              _withdrawHubTile(Icons.account_balance_wallet, 'Cash Payout', 'UPI / Bank • Custom amount • Min ₹50 • No packs', 'Available ₹$_wallet', const Color(0xFF10B981), () {
-                Navigator.pop(sheetContext);
-                _openWithdrawScreen('CASH');
-              }),
-              const SizedBox(height: 10),
-              _withdrawHubTile(Icons.redeem, 'Redeem Code', 'Google Play • ₹10 / ₹20 / ₹50 / ₹100 / ₹250 / ₹500', 'Google Play codes', const Color(0xFFF59E0B), () {
-                Navigator.pop(sheetContext);
-                _openWithdrawScreen('GOOGLE_PLAY_CODE');
-              }),
-              const SizedBox(height: 10),
-              _withdrawHubTile(Icons.sports_esports, 'BGMI UC', 'All 9 UC packs • Change ID', 'BGMI delivery account', const Color(0xFF38BDF8), () {
-                Navigator.pop(sheetContext);
-                _openWithdrawScreen('BGMI_UC');
-              }),
-            ],
+        child: SizedBox(
+          height: MediaQuery.of(sheetContext).size.height * .76,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 72,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF52647D),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    const Icon(Icons.account_balance_wallet_rounded,
+                        color: Colors.white, size: 29),
+                    const SizedBox(width: 13),
+                    const Expanded(
+                      child: Text('Withdraw Options',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 23,
+                            fontWeight: FontWeight.w900,
+                          )),
+                    ),
+                    Material(
+                      color: const Color(0xFF1C3555),
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        onPressed: () => Navigator.pop(sheetContext),
+                        icon: const Icon(Icons.close_rounded,
+                            color: Colors.white, size: 27),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                _withdrawHubTile(
+                  Icons.account_balance_wallet_rounded,
+                  'Cash Payout',
+                  'UPI / Bank',
+                  'Min ₹50 • No Packs',
+                  const Color(0xFF10D99A),
+                  () {
+                    Navigator.pop(sheetContext);
+                    _openWithdrawScreen('CASH');
+                  },
+                ),
+                const SizedBox(height: 12),
+                _withdrawHubTile(
+                  Icons.card_giftcard_rounded,
+                  'Redeem Code',
+                  'Google Play',
+                  '₹10 / ₹20 / ₹50 / ₹100 / ₹250 / ₹500',
+                  const Color(0xFFFFB51B),
+                  () {
+                    Navigator.pop(sheetContext);
+                    _openWithdrawScreen('GOOGLE_PLAY_CODE');
+                  },
+                ),
+                const SizedBox(height: 12),
+                _withdrawHubTile(
+                  Icons.sports_esports_rounded,
+                  'BGMI UC',
+                  'All 9 Packs',
+                  'Change ID',
+                  const Color(0xFF20D8F4),
+                  () {
+                    Navigator.pop(sheetContext);
+                    _openWithdrawScreen('BGMI_UC');
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _withdrawHubTile(IconData icon, String title, String subtitle, String balance, Color color, VoidCallback onTap) => Card(
-    margin: EdgeInsets.zero,
-    color: const Color(0xFF0D141F),
-    clipBehavior: Clip.antiAlias,
+  Widget _withdrawHubTile(
+    IconData icon,
+    String title,
+    String subtitle,
+    String detail,
+    Color color,
+    VoidCallback onTap,
+  ) => Material(
+    color: Colors.transparent,
     child: InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 144),
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 10),
+      borderRadius: BorderRadius.circular(25),
+      child: Ink(
+        height: 112,
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [color.withOpacity(.20), const Color(0xFF0D141F), const Color(0xFF0A1019)],
-          ),
-          border: Border.all(color: color.withOpacity(.55), width: 1),
-          borderRadius: BorderRadius.circular(14),
+          color: color.withOpacity(.075),
+          border: Border.all(color: color, width: 1.7),
+          borderRadius: BorderRadius.circular(25),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        child: Row(
           children: [
             Container(
-              width: 38,
-              height: 38,
+              width: 76,
+              height: 76,
               decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
                 gradient: LinearGradient(
-                  colors: [color.withOpacity(.42), color.withOpacity(.12)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
+                  colors: [color.withOpacity(.95), color.withOpacity(.24)],
                 ),
-                border: Border.all(color: color.withOpacity(.65)),
-                borderRadius: BorderRadius.circular(11),
-                boxShadow: [BoxShadow(color: color.withOpacity(.12), blurRadius: 10, spreadRadius: 1)],
+                border: Border.all(color: color.withOpacity(.9), width: 1.5),
+                boxShadow: [
+                  BoxShadow(
+                    color: color.withOpacity(.20),
+                    blurRadius: 12,
+                    spreadRadius: 1,
+                  ),
+                ],
               ),
-              child: Icon(icon, color: color, size: 22),
+              child: Icon(icon, color: Colors.white, size: 42),
             ),
-            const SizedBox(height: 7),
-            Text(
-              title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w900, color: Colors.white, fontSize: 11.5, height: 1.05),
+            const SizedBox(width: 15),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                      )),
+                  const SizedBox(height: 3),
+                  Text(subtitle,
+                      style: const TextStyle(
+                        color: Color(0xFFCBD5E1),
+                        fontSize: 16,
+                      )),
+                  const SizedBox(height: 3),
+                  Text(detail,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: color,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                      )),
+                ],
+              ),
             ),
-            const SizedBox(height: 4),
-            Text(
-              subtitle,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 9.5, height: 1.1),
-            ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                Expanded(child: Text(balance, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: color, fontSize: 9.5, fontWeight: FontWeight.w800))),
-                Icon(Icons.arrow_forward_rounded, color: color, size: 13),
-              ],
+            const SizedBox(width: 8),
+            Container(
+              width: 54,
+              height: 54,
+              decoration: const BoxDecoration(
+                color: Color(0xFF1B3557),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.chevron_right_rounded,
+                  color: Colors.white, size: 38),
             ),
           ],
         ),
