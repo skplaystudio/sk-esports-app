@@ -27,5 +27,6 @@ flutter:
   assets:
     - assets/sk_esports_logo.png
     - assets/sk_esports_icon.png
+    - assets/withdraw/
 
 # In-app WebView ad screen dependency
