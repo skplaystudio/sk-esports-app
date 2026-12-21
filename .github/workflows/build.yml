@@ -2,12 +2,10 @@ name: Build SK ESPORTS APK
 
 on:
   push:
-    branches: [ mega-update-v1, main, ui-replacement-finalized-player ]
+    branches: [ mega-update-v1, main ]
   workflow_dispatch:
 
 # Release trigger: v1.2.0
-# Rebuild after YouTube task syntax fix
-# Earn Center cleanup rebuild
 permissions:
   contents: write
 
