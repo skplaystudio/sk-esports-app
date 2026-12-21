@@ -3555,7 +3555,25 @@ class _HomeScreenState extends State<HomeScreen> {
                 ));
                 if(confirmed==true){
                   final newName=nameC.text.trim(),newId=idC.text.trim();
-                  if(newName.isEmpty||!RegExp(r'^\\d{11}
+                  if(newName.isEmpty||!RegExp(r'^\d{11}$').hasMatch(newId)){
+                    _msg('BGMI Name aur exact 11-digit BGMI ID enter karein.');
+                  }else{
+                    try{
+                      final freshToken=await _freshAdminToken();
+                      final save=await http.patch(
+                        Uri.parse('$kDbUrl/users/${widget.uid}.json?auth=${Uri.encodeQueryComponent(freshToken)}'),
+                        body:jsonEncode({'ign':newName,'bgmiId':newId}),
+                      ).timeout(const Duration(seconds:20));
+                      if(save.statusCode<200||save.statusCode>=300)throw Exception('Profile save failed (HTTP ${save.statusCode})');
+                      if(mounted){setState(()=>{_ign=newName,_bgmiId=newId});_msg('BGMI delivery ID updated. New UC requests mein ye ID use hogi.');}
+                    }catch(e){_msg('ID update nahi hui: $e');}
+                  }
+                }
+                nameC.dispose();idC.dispose();
+              },
+              icon:const Icon(Icons.edit,size:16),label:const Text('Change ID'),
+            )),
+          ])),
           const SizedBox(height:16),
           Text(isCode?'Redeem cost: $selected coins (₹$cost value)':isBgmi?'Selected: ${bgmiPackData[selected]!['uc']} UC + ${bgmiPackData[selected]!['bonus']} Bonus UC • ₹$selected':'Cash payout amount: ₹$selected',style:const TextStyle(color:Color(0xFF10B981),fontWeight:FontWeight.w900)),
           const SizedBox(height:10),
