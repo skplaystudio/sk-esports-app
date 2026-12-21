@@ -1483,7 +1483,7 @@ class _HomeScreenState extends State<HomeScreen> {
           if (isSuperAdmin) IconButton(tooltip: 'Payment Settings', onPressed: _showPaymentSettingsDialog, icon: const Icon(Icons.settings, color: Color(0xFFF59E0B))),
         ]),
         const Align(alignment: Alignment.centerLeft, child: Padding(padding: EdgeInsets.only(top: 12, bottom: 7), child: Text('WITHDRAW OPTIONS', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11, letterSpacing: .7, color: Color(0xFFF59E0B))))),
-        SizedBox(height: 88, child: Row(children: [
+        SizedBox(height: 132, child: Row(children: [
           Expanded(child: _withdrawHubTile(Icons.account_balance_wallet, 'Cash Payout', 'Custom ₹50+', '₹$_wallet', const Color(0xFF10B981), () => _openWithdrawScreen('CASH'))),
           const SizedBox(width: 7),
           Expanded(child: _withdrawHubTile(Icons.redeem, 'Redeem Code', 'Google Play packs', '$_coins coins', const Color(0xFFF59E0B), () => _openWithdrawScreen('GOOGLE_PLAY_CODE'))),
@@ -3442,13 +3442,70 @@ class _HomeScreenState extends State<HomeScreen> {
   void _withdraw() => _openWithdrawScreen('CASH');
 
   Widget _withdrawHubTile(IconData icon, String title, String subtitle, String balance, Color color, VoidCallback onTap) => Card(
-    color: const Color(0xFF0D141F), child: ListTile(
-      contentPadding: const EdgeInsets.all(14), leading: CircleAvatar(backgroundColor: color.withOpacity(.15), child: Icon(icon,color:color)),
-      title: Text(title,style:const TextStyle(fontWeight:FontWeight.w900,color:Colors.white)),
-      subtitle: Padding(padding:const EdgeInsets.only(top:4),child:Text(subtitle,style:const TextStyle(color:Color(0xFF94A3B8),fontSize:11))),
-      trailing: const Icon(Icons.chevron_right,color:Color(0xFF94A3B8)),
-      onTap:onTap,
-    ));
+    margin: EdgeInsets.zero,
+    color: const Color(0xFF0D141F),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 132),
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 10),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [color.withOpacity(.20), const Color(0xFF0D141F), const Color(0xFF0A1019)],
+          ),
+          border: Border.all(color: color.withOpacity(.55), width: 1),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [color.withOpacity(.42), color.withOpacity(.12)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                border: Border.all(color: color.withOpacity(.65)),
+                borderRadius: BorderRadius.circular(11),
+                boxShadow: [BoxShadow(color: color.withOpacity(.12), blurRadius: 10, spreadRadius: 1)],
+              ),
+              child: Icon(icon, color: color, size: 22),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w900, color: Colors.white, fontSize: 11.5, height: 1.05),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 9.5, height: 1.1),
+            ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Expanded(child: Text(balance, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: color, fontSize: 9.5, fontWeight: FontWeight.w800))),
+                Icon(Icons.arrow_forward_rounded, color: color, size: 13),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 
   void _openWithdrawScreen(String type) {
     final isCash = type == 'CASH', isCode = type == 'GOOGLE_PLAY_CODE', isBgmi = type == 'BGMI_UC';
