@@ -98,6 +98,15 @@
         ".read": "auth != null && (auth.uid === 'JivcQKOlgbMPi2SpwppZiJmHHN2' || auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val() || auth.uid === $uid)",
         ".write": "auth != null && (auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val())"
       }
+    },
+    "userTaskClaims": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val())",
+        "$taskKey": {
+          ".write": "auth != null && ((auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val()) || (auth.uid === $uid && ((!data.exists() && newData.child('status').val() === 'JOINED') || (data.child('status').val() === 'JOINED' && newData.child('status').val() === 'PENDING' && newData.child('claimId').isString() && !data.child('claimId').exists()))))",
+          ".validate": "newData.hasChildren(['status']) && (newData.child('status').val() === 'JOINED' || newData.child('status').val() === 'PENDING' || newData.child('status').val() === 'CLAIMED')"
+        }
+      }
     }
   }
 }
