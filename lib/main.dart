@@ -3489,7 +3489,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: 18),
                 _withdrawHubTile(
                   Icons.account_balance_wallet_rounded,
-                  'assets/withdraw/cash_payout.png',
                   'Cash Payout',
                   'UPI / Bank',
                   'Min ₹50 • No Packs',
@@ -3502,7 +3501,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: 12),
                 _withdrawHubTile(
                   Icons.card_giftcard_rounded,
-                  'assets/withdraw/redeem_code.png',
                   'Redeem Code',
                   'Google Play',
                   '₹10 / ₹20 / ₹50 / ₹100 / ₹250 / ₹500',
@@ -3515,7 +3513,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: 12),
                 _withdrawHubTile(
                   Icons.sports_esports_rounded,
-                  'assets/withdraw/bgmi_uc.png',
                   'BGMI UC',
                   'All 9 Packs',
                   'Change ID',
@@ -3535,7 +3532,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _withdrawHubTile(
     IconData icon,
-    String imageAsset,
     String title,
     String subtitle,
     String detail,
@@ -3575,24 +3571,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ],
               ),
-              clipBehavior: Clip.antiAlias,
-              child: Image.asset(
-                imageAsset,
-                width: 76,
-                height: 76,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(18),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [color.withOpacity(.98), color.withOpacity(.28)],
-                    ),
-                  ),
-                  child: Icon(icon, color: Colors.white, size: 42),
-                ),
-              ),
+              child: Icon(icon, color: Colors.white, size: 42),
             ),
             const SizedBox(width: 15),
             Expanded(
