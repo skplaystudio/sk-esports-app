@@ -3555,7 +3555,1609 @@ class _HomeScreenState extends State<HomeScreen> {
                 ));
                 if(confirmed==true){
                   final newName=nameC.text.trim(),newId=idC.text.trim();
-                  if(newName.isEmpty||!RegExp(r'^\\d{11}$').hasMatch(newId)){
+                  if(newName.isEmpty||!RegExp(r'^\d{11}.hasMatch(newId)){
+                    _msg('BGMI Name aur exact 11-digit BGMI ID enter karein.');
+                  }else{
+                    try{
+                      final freshToken=await _freshAdminToken();
+                      final save=await http.patch(Uri.parse('$kDbUrl/users/${widget.uid}.json?auth=${Uri.encodeQueryComponent(freshToken)}'),body:jsonEncode({'ign':newName,'bgmiId':newId})).timeout(const Duration(seconds:20));
+                      if(save.statusCode<200||save.statusCode>=300)throw Exception('Profile save failed HTTP ${save.statusCode}');
+                      if(mounted){setState(()=>{_ign=newName,_bgmiId=newId});_msg('BGMI delivery ID updated for future UC requests.');}
+                    }catch(e){_msg('ID update failed: $e');}
+                  }
+                }
+                nameC.dispose();idC.dispose();
+              },
+              icon:const Icon(Icons.edit,size:16),label:const Text('Change ID'),
+            )),
+          ])),
+          const SizedBox(height:16),
+          Text(isCode?'Redeem cost: $selected coins (₹$cost value)':isBgmi?'Selected: ${bgmiPackData[selected]!['uc']} UC + ${bgmiPackData[selected]!['bonus']} Bonus UC • ₹$selected':'Cash payout amount: ₹$selected',style:const TextStyle(color:Color(0xFF10B981),fontWeight:FontWeight.w900)),
+          const SizedBox(height:10),
+          SizedBox(height:48,child:ElevatedButton(
+            style:ElevatedButton.styleFrom(backgroundColor:const Color(0xFF10B981),foregroundColor:Colors.black),
+            onPressed:!enough||submitting?null:()async{
+              String payoutType=isCash?(payoutMethod.endsWith('UPI')?'UPI':'BANK'):type;
+              final upi=payoutMethod=='New UPI'?upiC.text.trim():_upiId.trim();
+              final holder=payoutMethod=='New Bank'?holderC.text.trim():_payoutHolder.trim();
+              final account=payoutMethod=='New Bank'?accountC.text.trim():_payoutAccount.trim();
+              final ifsc=(payoutMethod=='New Bank'?ifscC.text.trim():_payoutIfsc.trim()).toUpperCase();
+              if(isCash&&(selected<50||selected>_wallet))return _msg('Cash amount ₹50 se kam ya available wallet balance se zyada nahi ho sakta.');
+              if(isCash&&payoutType=='UPI'&&(upi.isEmpty||!upi.contains('@')))return _msg('Valid UPI ID required.');
+              if(isCash&&payoutType=='BANK'&&(holder.isEmpty||account.isEmpty||ifsc.length<8))return _msg('Complete valid bank details.');
+              if(isBgmi&&(_bgmiId.trim().isEmpty||!RegExp(r'^\\d{10,11}$').hasMatch(_bgmiId.trim())||_ign.trim().isEmpty||_bgmiId=='Not Set'))return _msg('Profile mein valid BGMI Name aur 10/11 digit BGMI ID set karein.');
+              refresh(()=>submitting=true);
+              try{
+                final now=DateTime.now().millisecondsSinceEpoch,id=DateTime.now().microsecondsSinceEpoch.toString();
+                final isCoinRedeem=isCode,amountInRupees=isCode?selected~/100:selected;
+                final payoutSnapshot=<String,dynamic>{
+                  'type':payoutType,'upiId':payoutType=='UPI'?upi:'',
+                  'holderName':payoutType=='BANK'?holder:'','accountNumber':payoutType=='BANK'?account:'',
+                  'ifsc':payoutType=='BANK'?ifsc:'','bgmiId':isBgmi?_bgmiId.trim():'',
+                  'bgmiName':isBgmi?_ign.trim():'','submittedAt':now,'snapshotVersion':1,
+                  'packValue':selected,'currency':isCode?'COINS':'INR',
+                  'uc':isBgmi?bgmiPackData[selected]!['uc']:0,
+                  'bonusUc':isBgmi?bgmiPackData[selected]!['bonus']:0,
+                  'packLabel':isBgmi?'${bgmiPackData[selected]!['uc']} UC + ${bgmiPackData[selected]!['bonus']} Bonus UC • ₹$selected':isCode?'$selected Coins':'Custom Cash ₹$selected',
+                };
+                final balanceRes=await http.get(Uri.parse('$kDbUrl/users/${widget.uid}/${isCoinRedeem?'coins':'wallet'}.json?auth=${widget.token}')).timeout(const Duration(seconds:15));
+                if(balanceRes.statusCode!=200)throw Exception('Wallet balance fetch failed');
+                final freshBalance=_num(jsonDecode(balanceRes.body));
+                final debit=isCoinRedeem?selected:selected;
+                if(freshBalance<debit)throw Exception(isCoinRedeem?'Not enough coins':'Not enough cash balance');
+                final request=<String,dynamic>{
+                  'uid':widget.uid,'ign':_ign,'amt':amountInRupees,'status':'PENDING',
+                  'walletDebited':!isCoinRedeem,'coinsDebited':isCoinRedeem?selected:0,
+                  'txnId':id,'createdAt':now,'submittedAt':now,'type':payoutType,
+                  'productType':type,'payoutSnapshot':payoutSnapshot,
+                  'deliveryPolicy':isCode?'PRIVATE_USER_REWARDS_HISTORY_OR_ADMIN_BOT_DM':isBgmi?'BGMI_ID_NAME_IMMUTABLE_SNAPSHOT':'MANUAL_PAYOUT',
+                };
+                if(isCash)request.addAll({'payout':payoutSnapshot,'upi':payoutSnapshot['upiId'],'holderName':payoutSnapshot['holderName'],'accountNumber':payoutSnapshot['accountNumber'],'ifsc':payoutSnapshot['ifsc']});
+                final path=isCash?'withdrawals/$id':'redeemRequests/$id';
+                final txn=<String,dynamic>{'title':isCode?'Google Play Code Request':isBgmi?'BGMI UC Request':'Cash Payout Request','sub':isCode?'$selected coins • Private code delivery pending':isBgmi?'BGMI UC • Delivery pending':'$payoutType • Pending approval','amt':amountInRupees,'coinAmount':isCoinRedeem?selected:0,'status':'DEBITED','createdAt':now,'requestId':id,'requestType':payoutType};
+                final patch=<String,dynamic>{
+                  'users/${widget.uid}/${isCoinRedeem?'coins':'wallet'}':freshBalance-debit,
+                  'users/${widget.uid}/txns/$id':txn,path:request,
+                };
+                if(isCash&&saveDefault&&(payoutMethod=='New UPI'||payoutMethod=='New Bank')){
+                  patch['users/${widget.uid}/payoutType']=payoutType;
+                  patch['users/${widget.uid}/upiId']=payoutType=='UPI'?upi:_upiId;
+                  patch['users/${widget.uid}/payoutHolder']=payoutType=='BANK'?holder:'';
+                  patch['users/${widget.uid}/payoutAccount']=payoutType=='BANK'?account:'';
+                  patch['users/${widget.uid}/payoutIfsc']=payoutType=='BANK'?ifsc:'';
+                }
+                final save=await http.patch(Uri.parse('$kDbUrl/.json?auth=${widget.token}'),body:jsonEncode(patch)).timeout(const Duration(seconds:20));
+                if(save.statusCode<200||save.statusCode>=300)throw Exception('Request save failed HTTP ${save.statusCode}');
+                if(mounted)setState(()=>isCoinRedeem?_coins=freshBalance-debit:_wallet=freshBalance-debit);
+                if(screenContext.mounted){Navigator.pop(screenContext);_msg(isCode?'Redeem request submitted. Code will be delivered privately after approval.':'Request submitted successfully.');}
+              }catch(e){refresh(()=>submitting=false);_msg('Request failed: $e');}
+            },
+            child:Text(submitting?'SUBMITTING...':isCode?'REDEEM PRIVATELY':isBgmi?'REQUEST UC':'SUBMIT PAYOUT',style:const TextStyle(fontWeight:FontWeight.w900)),
+          )),
+          if(!enough)const Padding(padding:EdgeInsets.only(top:8),child:Text('Insufficient balance for this pack.',style:TextStyle(color:Colors.redAccent,fontSize:11))),
+        ])),
+      );
+    })));
+  }
+
+  void _editRoom(Map m) {
+    final idC = TextEditingController(text: '${m['rId']}'),
+        passC = TextEditingController(text: '${m['rPass']}');
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Room ID & Pass', style: TextStyle(fontSize: 15)),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: idC, decoration: const InputDecoration(labelText: 'Room ID', border: OutlineInputBorder())),
+          const SizedBox(height: 8),
+          TextField(controller: passC, decoration: const InputDecoration(labelText: 'Password', border: OutlineInputBorder())),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFF59E0B)),
+            onPressed: () async {
+              final roomId = idC.text.trim(), roomPass = passC.text.trim();
+              final res = await http.patch(Uri.parse('$kDbUrl/matches/${m['id']}.json?auth=${widget.token}'), body: jsonEncode({'rId': roomId, 'rPass': roomPass}));
+              if (res.statusCode < 200 || res.statusCode >= 300) return _msg('Room save nahi hua (HTTP ${res.statusCode}).');
+              if (mounted) setState(() { m['rId'] = roomId; m['rPass'] = roomPass; });
+              if (ctx.mounted) Navigator.pop(ctx);
+              _msg('Room ID & Password updated!');
+            },
+            child: const Text('Save', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+    void _addMatch() {
+    if (!_can('matches_manage')) {
+      _msg('Match publish karne ki permission nahi hai.');
+      return;
+    }
+    final tC = TextEditingController(),
+        mapC = TextEditingController(text: 'Erangel'),
+        modeC = TextEditingController(text: 'SOLO'),
+        feeC = TextEditingController(text: '30'),
+        killC = TextEditingController(text: '20'),
+        winC = TextEditingController(text: '175'),
+        startC = TextEditingController(text: _dateTimeInput(DateTime.now().add(const Duration(hours: 1)))),
+        roomC = TextEditingController(text: _dateTimeInput(DateTime.now().add(const Duration(minutes: 45))));
+    var publishing = false;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Create New Match', style: TextStyle(fontSize: 15)),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: tC, decoration: const InputDecoration(labelText: 'Title')),
+            TextField(controller: mapC, decoration: const InputDecoration(labelText: 'Map (Erangel/Miramar/Vikendi/Livik)')),
+            TextField(controller: modeC, decoration: const InputDecoration(labelText: 'Mode (SOLO/DUO/SQUAD)')),
+            TextField(controller: startC, readOnly: true, onTap: () => _pickDateTime(startC), decoration: const InputDecoration(labelText: 'Match Date & Time', suffixIcon: Icon(Icons.calendar_month))),
+            const Padding(padding: EdgeInsets.symmetric(vertical: 4), child: Text('Registration auto-close selected match date & time par hoga.', style: TextStyle(fontSize: 11, color: Colors.amber))),
+            TextField(controller: roomC, readOnly: true, onTap: () => _pickDateTime(roomC), decoration: const InputDecoration(labelText: 'Room ID Release Date & Time', suffixIcon: Icon(Icons.schedule))),
+            TextField(controller: feeC, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Entry Fee')),
+            TextField(controller: killC, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Per Kill')),
+            TextField(controller: winC, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Chicken Dinner Prize')),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: publishing ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
+            onPressed: publishing ? null : () async {
+              if (tC.text.trim().isEmpty) {
+                _msg('Match title enter karein.');
+                return;
+              }
+              DateTime? parseTime(String v) => DateTime.tryParse(v.trim().replaceFirst(' ', 'T'));
+              final st = parseTime(startC.text), rm = parseTime(roomC.text);
+              if (st == null || rm == null) {
+                _msg('Calendar se match date/time aur room release select karein.');
+                return;
+              }
+              publishing = true;
+              if (ctx.mounted) (ctx as Element).markNeedsBuild();
+              try {
+                final sessionToken = await _freshAdminToken();
+                final now = DateTime.now().millisecondsSinceEpoch;
+                final matchData = <String, dynamic>{
+                  'title': tC.text.trim(),
+                  'map': mapC.text.trim(),
+                  'mode': modeC.text.trim().toUpperCase(),
+                  'time': _smartMatchTime({'startAt': st.millisecondsSinceEpoch}),
+                  'startAt': st.millisecondsSinceEpoch,
+                  'createdAt': now,
+                  'closeAt': st.millisecondsSinceEpoch,
+                  'roomReleaseAt': rm.millisecondsSinceEpoch,
+                  'hold': false,
+                  'status': 'OPEN',
+                  'fee': _num(feeC.text),
+                  'kill': _num(killC.text),
+                  'win': _num(winC.text),
+                  'slots': (mapC.text.trim().toLowerCase().contains('livik') ? 52 : 100) ~/
+                      (modeC.text.trim().toUpperCase().contains('SQUAD') ? 4 :
+                       (modeC.text.trim().toUpperCase().contains('DUO') ? 2 : 1)),
+                  'joined': 0,
+                  'rId': '15 min before match',
+                  'rPass': '****',
+                };
+                final created = await http.post(
+                  Uri.parse('$kDbUrl/matches.json?auth=$sessionToken'),
+                  headers: {'Content-Type': 'application/json'},
+                  body: jsonEncode(matchData),
+                ).timeout(const Duration(seconds: 25));
+                if (created.statusCode < 200 || created.statusCode >= 300) {
+                  String reason = created.body;
+                  try {
+                    final decodedError = jsonDecode(created.body);
+                    if (decodedError is Map && decodedError['error'] != null) reason = decodedError['error'].toString();
+                  } catch (_) {}
+                  throw Exception('Firebase match save reject (HTTP ${created.statusCode}): $reason');
+                }
+                final decoded = jsonDecode(created.body);
+                final key = decoded is Map ? decoded['name']?.toString() : null;
+                if (key == null || key.isEmpty) {
+                  throw Exception('Firebase ne match ID return nahi ki. Save verify nahi hua.');
+                }
+                var hisaabWarning = '';
+                if (isSuperAdmin) {
+                  try {
+                    final fresh = {
+                      'title': tC.text.trim(),
+                      'collection': 0,
+                      'prizeSent': 0,
+                      'settled': false,
+                      'status': 'OPEN',
+                      'updatedAt': DateTime.now().millisecondsSinceEpoch,
+                    };
+                    final h = await http.put(
+                      Uri.parse('$kDbUrl/match_hisaab/$key.json?auth=$sessionToken'),
+                      headers: {'Content-Type': 'application/json'},
+                      body: jsonEncode(fresh),
+                    ).timeout(const Duration(seconds: 20));
+                    if (h.statusCode < 200 || h.statusCode >= 300) {
+                      hisaabWarning = ' Match publish ho gaya, lekin match hisaab create nahi hua (HTTP ${h.statusCode}).';
+                    }
+                  } catch (e) {
+                    hisaabWarning = ' Match publish ho gaya, lekin match hisaab create nahi hua: $e';
+                  }
+                }
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) {
+                  _msg('Match successfully publish ho gaya! ID: $key.$hisaabWarning');
+                  await _sync();
+                }
+              } catch (e) {
+                publishing = false;
+                if (ctx.mounted) (ctx as Element).markNeedsBuild();
+                if (mounted) _msg(e.toString().replaceFirst('Exception: ', ''));
+              }
+            },
+            child: const Text('Publish', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _addManualBalance(Map u) {
+    if (!isSuperAdmin) return _msg('Add Balance ka access sirf Super Admin ko hai.');
+    final amountC = TextEditingController();
+    final reasonC = TextEditingController(text: 'Manual Bonus / Refund');
+    final uid = (u['uid'] ?? '').toString();
+    if (uid.isEmpty) return _msg('Player UID nahi mila.');
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Add Balance • ${u['ign'] ?? 'Player'}', style: const TextStyle(fontSize: 15)),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('Current balance: ₹${_num(u['wallet'])}', style: const TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.bold)),
+          TextField(controller: amountC, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Add Amount (₹)')),
+          TextField(controller: reasonC, decoration: const InputDecoration(labelText: 'Reason (Bonus / Refund / Test)')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
+            onPressed: () async {
+              if (!isSuperAdmin) return _msg('Add Balance ka access sirf Super Admin ko hai.');
+              final amount = _num(amountC.text.trim());
+              final reason = reasonC.text.trim();
+              if (amount <= 0 || reason.isEmpty) return _msg('Valid amount aur reason dalein.');
+              Navigator.pop(ctx);
+              try {
+                final latest = await http.get(Uri.parse('$kDbUrl/users/$uid.json?auth=${widget.token}'));
+                if (latest.statusCode != 200 || latest.body == 'null') throw Exception('Player account nahi mila.');
+                final player = jsonDecode(latest.body) as Map;
+                final oldBalance = _num(player['wallet']);
+                final newBalance = oldBalance + amount;
+                await _saveTxn(uid, newBalance, reason, 'Manual credit by SK ESPORTS Admin', amount, 'CREDITED');
+                _msg('₹$amount ${u['ign'] ?? 'Player'} ke wallet mein add ho gaye.');
+                await _sync();
+              } catch (e) {
+                _msg(e.toString().replaceAll('Exception: ', ''));
+              }
+            },
+            child: const Text('Add Balance', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+  void _sendPrize(Map u, {Map? match}) {
+    if (!isSuperAdmin) return _msg('Prize bhejne ka access sirf Super Admin ko hai.');
+    final amtC = TextEditingController(), noteC = TextEditingController(text: 'Winning Prize');
+    final uid = (u['uid'] ?? '').toString().trim();
+    if (uid.isEmpty) return _msg('Recipient UID nahi mila.');
+    final eligible = match != null
+        ? <Map>[if (match['players'] is Map && (match['players'] as Map).containsKey(uid)) match]
+        : _matches.where((m) => m is Map && m['players'] is Map && (m['players'] as Map).containsKey(uid)).cast<Map>().toList();
+    if (eligible.isEmpty) return _msg('Is exact player/team UID ka selected match roster mein nahi mila.');
+    String selectedId = eligible.first['id'].toString();
+    final boundMatchId = match?['id']?.toString();
+    final roster = match != null && match['players'] is Map ? (match['players'] as Map)[uid] : null;
+    final rosterIgn = roster is Map ? (roster['ign'] ?? u['ign'] ?? 'Player').toString() : (u['ign'] ?? 'Player').toString();
+    final slot = roster is Map ? _num(roster['slotNumber']) : 0;
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setDialogState) => AlertDialog(
+        title: Text('Send Prize to $rosterIgn${slot > 0 ? ' • Slot #$slot' : ''}', style: const TextStyle(fontSize: 15)),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(
+            value: selectedId,
+            decoration: const InputDecoration(labelText: 'Select Match'),
+            items: eligible.map((m) => DropdownMenuItem<String>(value: m['id'].toString(), child: Text((m['title'] ?? 'Match').toString(), overflow: TextOverflow.ellipsis))).toList(),
+            onChanged: boundMatchId != null ? null : (v) { if (v != null) setDialogState(() => selectedId = v); },
+          ),
+          Text('Recipient UID: $uid', style: const TextStyle(fontSize: 10, color: Colors.grey)),
+          TextField(controller: amtC, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Amount (₹)')),
+          TextField(controller: noteC, decoration: const InputDecoration(labelText: 'Reason')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFF59E0B)),
+            onPressed: () async {
+              if (!isSuperAdmin) return _msg('Prize bhejne ka access sirf Super Admin ko hai.');
+              final add = _num(amtC.text);
+              if (add <= 0) return _msg('Valid prize amount dalein.');
+              final chosen = eligible.firstWhere((m) => m['id'].toString() == selectedId);
+              if (boundMatchId != null && chosen['id'].toString() != boundMatchId) return _msg('Selected match binding mismatch. Dobara Players list kholein.');
+              final selectedRoster = chosen['players'] is Map ? (chosen['players'] as Map)[uid] : null;
+              if (selectedRoster is! Map) return _msg('Is match mein ye exact UID ab joined nahi hai.');
+              Navigator.pop(ctx);
+              try {
+                final latest = await http.get(Uri.parse('$kDbUrl/users/$uid.json?auth=${widget.token}'));
+                if (latest.statusCode != 200 || latest.body == 'null') throw Exception('Selected recipient account nahi mila.');
+                final latestUser = jsonDecode(latest.body) as Map;
+                final bal = _num(latestUser['wallet']) + add;
+                final exactIgn = (selectedRoster['ign'] ?? latestUser['ign'] ?? 'Player').toString();
+                await _saveTxn(uid, bal, noteC.text.trim(), 'SK ESPORTS Admin • ${chosen['title']} • $exactIgn', add, 'CREDITED');
+                await _addMatchPrize(selectedId, chosen['title'].toString(), add);
+                if (mounted) {
+                  setState(() {
+                    final userIndex = _users.indexWhere((x) => (x['uid'] ?? '').toString() == uid);
+                    if (userIndex >= 0) _users[userIndex] = {..._users[userIndex], 'wallet': bal};
+                  });
+                  _msg('₹$add prize $exactIgn (UID matched) ke wallet mein credit ho gaya.');
+                }
+              } catch (e) { _msg(e.toString().replaceAll('Exception: ', '')); }
+            },
+            child: const Text('Send', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      )),
+    );
+  }
+  void _showPlayers(Map m) {
+    final pMap = m['players'] is Map ? m['players'] as Map : {};
+    final originalEntries = pMap.entries.toList();
+    final originalPositions = <String, int>{for (var i = 0; i < originalEntries.length; i++) originalEntries[i].key.toString(): i + 1};
+    final list = originalEntries..sort((a, b) {
+      final ap = a.value is Map ? _num((a.value as Map)['slotNumber']) : 0;
+      final bp = b.value is Map ? _num((b.value as Map)['slotNumber']) : 0;
+      final aSlot = ap > 0 ? ap : (originalPositions[a.key.toString()] ?? 0);
+      final bSlot = bp > 0 ? bp : (originalPositions[b.key.toString()] ?? 0);
+      return aSlot.compareTo(bSlot);
+    });
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Players (${list.length}/${m['slots']})', style: const TextStyle(fontSize: 15)),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: list.isEmpty
+              ? const Text('Abhi kisi ne join nahi kiya hai.')
+              : ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: list.length,
+                  itemBuilder: (_, i) {
+                    final uid = list[i].key.toString();
+                    final p = list[i].value is Map ? list[i].value as Map : {};
+                    final u = _users.firstWhere(
+                      (x) => x['uid'] == uid,
+                      orElse: () => {'uid': uid, 'ign': p['ign'] ?? 'Player', 'wallet': 0},
+                    );
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('Slot #${_num(p['slotNumber']) > 0 ? p['slotNumber'] : i + 1} • ${p['ign'] ?? u['ign'] ?? 'Player'}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                      subtitle: Text(
+                        p['members'] is List
+                          ? (p['members'] as List).asMap().entries.map((e) => '${e.key + 1}. ${(e.value as Map)['ign'] ?? '-'} • ID: ${(e.value as Map)['bgmiId'] ?? '-'}').join('\n')
+                          : 'ID: ${p['bgmiId'] ?? '-'}',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      trailing: isSuperAdmin ? ElevatedButton(
+                        style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981), padding: const EdgeInsets.symmetric(horizontal: 10)),
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _sendPrize({'uid': uid, 'ign': p['ign'] ?? u['ign'] ?? 'Player'}, match: m);
+                        },
+                        child: const Text('Send Prize', style: TextStyle(color: Colors.black, fontSize: 12, fontWeight: FontWeight.bold)),
+                      ) : null,
+                    );
+                  },
+                ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+      ),
+    );
+  }
+
+  void _showPaymentSettingsDialog() {
+    if (!isSuperAdmin) {
+      _msg('UPI ID aur QR Code sirf Super Admin change kar sakta hai.');
+      return;
+    }
+    if (!isSuperAdmin) return;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('PAYMENT METHOD / UPI DETAILS', style: TextStyle(color: Color(0xFFF59E0B), fontSize: 16)),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: _upiC, decoration: const InputDecoration(labelText: 'Your UPI ID (Auto QR)', border: OutlineInputBorder())),
+            const SizedBox(height: 10),
+            TextField(controller: _qrC, decoration: const InputDecoration(labelText: 'Custom QR Image URL (Optional)', border: OutlineInputBorder())),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981), minimumSize: const Size.fromHeight(42)),
+                onPressed: () async {
+                  _upiId = _upiC.text.trim();
+                  _qrUrl = _qrC.text.trim();
+                  final res = await http.patch(Uri.parse('$kDbUrl/config.json?auth=${widget.token}'), body: jsonEncode({'upiId': _upiId, 'qrUrl': _qrUrl}));
+                  if (res.statusCode < 200 || res.statusCode >= 300) return _msg('Payment details save nahi hue.');
+                  _msg('New Payment QR Live!');
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (mounted) setState(() {});
+                },
+                child: const Text('Update QR Live', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+              ),
+            ),
+          ]),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+      ),
+    );
+  }
+
+  Widget build(BuildContext context) {
+    final showPromo = _promoEnabled && _promoImageUrl.isNotEmpty;
+    final showAutoAd = _bannerEnabled && _autoBannerAdEnabled && _adsterraBannerCode.trim().isNotEmpty;
+    final showBanner = showPromo;
+    // Restore Super Admin dashboard shortcuts above Matches; Co-Admin tools stay in Admin tab.
+    final showSuperAdminShortcuts = false;
+    final leadingItems = (showBanner ? 1 : 0) + (showSuperAdminShortcuts ? 1 : 0);
+    final visibleMatches = _matches.where((match) {
+      final mode = (match['mode'] ?? '').toString().toLowerCase();
+      if (_matchFilter == 'Squad') return mode.contains('squad');
+      if (_matchFilter == 'Duo') return mode.contains('duo');
+      if (_matchFilter == 'TDM') return mode.contains('tdm');
+      if (_matchFilter == 'Free') return _num(match['fee']) == 0 || mode.contains('free');
+      return true;
+    }).toList();
+    final pages = [
+      Column(children: [
+        Padding(padding: const EdgeInsets.fromLTRB(12, 12, 12, 7), child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 350),
+          child: Container(key: ValueKey(_clock.second ~/ 3), width: double.infinity, padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF123B35), Color(0xFF131E2E), Color(0xFF17243A)]), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF1D4B45))),
+            child: Row(children: [const Icon(Icons.sports_esports, color: Color(0xFFF59E0B), size: 30), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(['PLAY • COMPETE • WIN','ZERO-AD ROOM ACCESS','WELCOME TO SK ESPORTS'][(_clock.second ~/ 3) % 3], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: .6)),
+              const SizedBox(height: 4), const Text('BGMI CUSTOM LOBBIES', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10, letterSpacing: 1.1)),
+            ]))]),
+          ),
+        )),
+        SizedBox(height: 43, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: ['All','Squad','Duo','TDM','Free'].map((filter) => Padding(padding: const EdgeInsets.only(right: 7), child: ChoiceChip(
+          label: Text(filter == 'All' ? 'All Lobbies' : filter == 'Free' ? 'Free Scrims' : filter), selected: _matchFilter == filter,
+          onSelected: (_) => setState(() => _matchFilter = filter), selectedColor: const Color(0xFF10B981).withOpacity(.18), backgroundColor: const Color(0xFF0D141F),
+          side: BorderSide(color: _matchFilter == filter ? const Color(0xFF10B981) : const Color(0xFF1D2F45)),
+          labelStyle: TextStyle(color: _matchFilter == filter ? const Color(0xFF10B981) : const Color(0xFF94A3B8), fontSize: 11, fontWeight: FontWeight.bold),
+        ))).toList())),
+        Expanded(child: ListView.builder(
+        padding: const EdgeInsets.all(12),
+        itemCount: visibleMatches.length + leadingItems,
+        itemBuilder: (_, i) {
+          if (showPromo && i == 0) {
+            return Card(
+              margin: const EdgeInsets.only(bottom: 12),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () async {
+                  final u = Uri.tryParse(_promoClickUrl);
+                  if (u != null && (u.scheme == 'https' || u.scheme == 'http')) {
+                    await launchUrl(u, mode: LaunchMode.externalApplication);
+                  }
+                },
+                child: Image.network(_promoImageUrl, height: 110, width: double.infinity, fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const Padding(
+                    padding: EdgeInsets.all(16), child: Text('SK ESPORTS PROMO'),
+                  ),
+                ),
+              ),
+            );
+          }
+          final m = visibleMatches[i - leadingItems],
+              joined = m['isJoined'] == true,
+              isFull = _matchPlayerCount(m) >= _num(m['slots']),
+              closed = _matchClosed(m),
+              prizeConfig = m['prizeConfig'],
+              rankPool = _num(prizeConfig is Map ? prizeConfig['rankPool'] : 0),
+              rankSplitRaw = prizeConfig is Map ? prizeConfig['rankSplit'] : null,
+              rankSplit = rankSplitRaw is List && rankSplitRaw.length >= 3 ? rankSplitRaw : const [0.50, 0.30, 0.20],
+              rank1 = (rankPool * (double.tryParse('${rankSplit[0]}') ?? 0.50)).floor(),
+              rank2 = (rankPool * (double.tryParse('${rankSplit[1]}') ?? 0.30)).floor(),
+              rank3 = (rankPool * (double.tryParse('${rankSplit[2]}') ?? 0.20)).floor();
+          return Card(
+            margin: const EdgeInsets.only(bottom: 12),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Expanded(child: Text('${m['title']} (${m['map']} • ${m['mode']})', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14))),
+                  const SizedBox(width: 8),
+                  Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: (closed || _isMatchCompleted(m) ? const Color(0xFF64748B) : const Color(0xFF10B981)).withOpacity(.15), borderRadius: BorderRadius.circular(20)), child: Text(_isMatchCompleted(m) ? 'COMPLETED' : (closed ? 'CLOSED' : 'OPEN'), style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: _isMatchCompleted(m) || closed ? const Color(0xFF94A3B8) : const Color(0xFF10B981)))),
+                ]),
+                const SizedBox(height: 5),
+                Text(_smartMatchTime(m), style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 10),
+                Row(children: [
+                  Expanded(child:_compactMatchStat('POOL','₹${m['prize'] ?? m['prizePool'] ?? 0}',const Color(0xFFF59E0B))),
+                  Expanded(child:_compactMatchStat('KILL','₹${m['kill'] ?? 0}',const Color(0xFF10B981))),
+                  Expanded(child:_compactMatchStat('ENTRY','₹${m['fee'] ?? m['entryFee'] ?? 0}',const Color(0xFF94A3B8))),
+                  Expanded(child:_compactMatchStat('WIN','₹${m['winnerBonus'] ?? m['win'] ?? 0}',const Color(0xFF38BDF8))),
+                ]),
+                const SizedBox(height: 2),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  decoration: BoxDecoration(color: const Color(0xFF131E2E), borderRadius: BorderRadius.circular(8)),
+                  child: Row(children: [
+                    const Text('TOP 3 BONUS', style: TextStyle(color: Color(0xFFF59E0B), fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: .5)),
+                    const SizedBox(width: 8),
+                    Expanded(child: _compactMatchStat('#1', '₹$rank1 bonus', const Color(0xFFF59E0B))),
+                    Expanded(child: _compactMatchStat('#2', '₹$rank2 bonus', const Color(0xFFCBD5E1))),
+                    Expanded(child: _compactMatchStat('#3', '₹$rank3 bonus', const Color(0xFFCD7F32))),
+                  ]),
+                ),
+                const SizedBox(height: 8),
+                Row(children: [
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Text('${_matchPlayerCount(m)}/${m['slots']} slots', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10, fontWeight: FontWeight.w700)),
+                      const SizedBox(width: 8),
+                      InkWell(onTap:()=>_showPlayers(m), child: const Text('Players', style: TextStyle(color: Color(0xFF38BDF8), fontSize: 10, fontWeight: FontWeight.w800))),
+                    ]),
+                    const SizedBox(height: 5),
+                    ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(minHeight: 5, value: _num(m['slots']) <= 0 ? 0 : (_matchPlayerCount(m) / _num(m['slots'])).clamp(0.0, 1.0), backgroundColor: const Color(0xFF1D2F45), valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF10B981)))),
+                    if (joined && _slotNumberFor(m, widget.uid) > 0) Padding(padding: const EdgeInsets.only(top: 3), child: Text('YOUR SLOT #${_slotNumberFor(m, widget.uid)}', style: const TextStyle(color: Color(0xFF10B981), fontSize: 9, fontWeight: FontWeight.bold))),
+                  ])),
+                  const SizedBox(width: 10),
+                  ElevatedButton(style: ElevatedButton.styleFrom(minimumSize: const Size(76, 38), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), backgroundColor: joined ? const Color(0xFF10B981) : const Color(0xFFF59E0B), foregroundColor: Colors.black), onPressed: (joined || isFull || closed || _isMatchCompleted(m)) ? null : () => _startJoinAd(m), child: Text(joined ? 'JOINED' : (closed ? 'CLOSED' : (isFull ? 'FULL' : 'JOIN ₹${m['fee']}')), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 11))),
+                ]),
+              ]),
+            ),
+          );
+        },
+        )),
+        if (showAutoAd)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+            child: Card(
+              margin: EdgeInsets.zero,
+              clipBehavior: Clip.antiAlias,
+              child: Center(
+                child: SizedBox(width: 320, height: 50,
+                  child: AdsterraBanner(code: _adsterraBannerCode)),
+              ),
+            ),
+          ),
+      ]),
+      _walletPage(),
+      ListView(padding: const EdgeInsets.all(16), children: [
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF132A2A), Color(0xFF0D141F)]), borderRadius: BorderRadius.circular(17), border: Border.all(color: const Color(0xFF1D4B45))),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Container(width: 54, height: 54, decoration: BoxDecoration(color: const Color(0xFF10B981).withOpacity(.15), borderRadius: BorderRadius.circular(16)), child: const Icon(Icons.person, color: Color(0xFF10B981), size: 30)),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(_ign, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 4), const Text('LVL 30+ • VERIFIED PLAYER', style: TextStyle(color: Color(0xFF10B981), fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: .5)),
+              ])),
+              IconButton(onPressed: _editPlayerProfile, icon: const Icon(Icons.edit_outlined, color: Color(0xFFF59E0B)), tooltip: 'Edit Profile & BGMI ID'),
+            ]),
+            const Divider(color: Color(0xFF1D2F45), height: 22),
+            _profileLine('REAL NAME',_realName.isEmpty?'Not Set':_realName,Icons.person_outline),
+            const SizedBox(height:9),_profileLine('BGMI NAME',_ign,Icons.badge_outlined),
+            const SizedBox(height:9),_profileLine('BGMI ID',_bgmiId,Icons.sports_esports),
+            const SizedBox(height:9),_profileLine('GENDER',_gender,Icons.wc),
+            const SizedBox(height:9),_profileLine('PAYOUT',_payoutType=='BANK'?'Bank account saved':(_upiId.isEmpty?'Not Set':_upiId),Icons.account_balance),
+            const SizedBox(height: 9), _profileLine('EMAIL', widget.email, Icons.mail_outline),
+            const SizedBox(height: 9), _profileLine('ACCOUNT', isSuperAdmin ? 'SUPER ADMIN' : (_isCoAdmin ? 'CO-ADMIN' : 'PLAYER'), Icons.verified_user_outlined),
+          ]),
+        ),
+
+        Card(child: Padding(padding: const EdgeInsets.all(14), child: Text('RULES:\n$_rulesText'))),
+        ..._aboutLinks.map((link) => Padding(padding: const EdgeInsets.only(bottom: 7), child: OutlinedButton.icon(onPressed: () async { final uri = Uri.tryParse(link['url'].toString()); if (uri != null && !await launchUrl(uri, mode: LaunchMode.externalApplication)) { await Clipboard.setData(ClipboardData(text: link['url'].toString())); _msg('Link copied!'); } }, icon: const Icon(Icons.open_in_new), label: Text(link['label'].toString())))),
+                OutlinedButton(
+          onPressed: () async {
+            await (await SharedPreferences.getInstance()).clear();
+            if (!context.mounted) return;
+            Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const AuthScreen()));
+          },
+          child: const Text('Logout', style: TextStyle(color: Colors.redAccent)),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  final uri = Uri.parse('https://skplaystudio.github.io/sk-play-studio/privacy.html');
+                  try {
+                    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+                    if (!opened && mounted) _msg('Privacy Policy browser mein open nahi hua.');
+                  } catch (_) {
+                    if (mounted) _msg('Privacy Policy open nahi ho paya. Please try again.');
+                  }
+                },
+                icon: const Icon(Icons.privacy_tip_outlined, size: 16),
+                label: const Text('Privacy Policy', maxLines: 1, overflow: TextOverflow.ellipsis),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF10B981),
+                  side: const BorderSide(color: Color(0xFF1D2F45)),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  final uri = Uri.parse('https://skplaystudio.github.io/sk-play-studio/terms.html');
+                  try {
+                    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+                    if (!opened && mounted) _msg('Terms & Conditions browser mein open nahi hua.');
+                  } catch (_) {
+                    if (mounted) _msg('Terms & Conditions open nahi ho paya. Please try again.');
+                  }
+                },
+                icon: const Icon(Icons.description_outlined, size: 16),
+                label: const Text('Terms & Conditions', maxLines: 1, overflow: TextOverflow.ellipsis),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF38BDF8),
+                  side: const BorderSide(color: Color(0xFF1D2F45)),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                ),
+              ),
+            ),
+          ],
+        ),
+
+      ]),
+      _chatPage(),
+      if (isAdmin)
+        ListView(padding: const EdgeInsets.all(14), children: [
+          if (_isCoAdmin) ...[
+            const Text('CO-ADMIN CONTROL PANEL', style: TextStyle(color: Color(0xFFF59E0B), fontWeight: FontWeight.bold, fontSize: 16)),
+            const SizedBox(height: 10),
+            _adminQuickActions(),
+            if (_permissionLoadError.isNotEmpty)
+              Card(color: Colors.red.withOpacity(0.10), child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Text(_permissionLoadError, style: const TextStyle(color: Colors.redAccent)),
+              )),
+            if (!_permissionLabels.keys.any(_can))
+              Card(child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('Abhi app mein koi Co-Admin permission active load nahi hui.', style: TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 5),
+                  Text('Loaded permissions: ${_adminPermissions.entries.where((e) => e.value == true).map((e) => e.key).join(', ')}. Super Admin panel mein switches save karke yahan Reload Permissions dabao.', style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                  Align(alignment: Alignment.centerRight, child: TextButton.icon(
+                    onPressed: () async { await _sync(); },
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Reload Permissions'),
+                  )),
+                ]),
+              )),
+            if (_can('voting_view') || _can('matches_view')) const Text('Admin Picks and player results are available from each match card.', style: TextStyle(color: Colors.grey, fontSize: 12)),
+            const Divider(),
+          ],
+          if (isSuperAdmin) ...[
+
+          ],
+          if (isSuperAdmin) Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('ADSTERRA & PROMO SETTINGS', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF59E0B))),
+                const SizedBox(height: 8),
+                TextField(controller: _joinAdUrlController, decoration: const InputDecoration(labelText: 'Join Ad Direct Link (10 sec)')),
+                const SizedBox(height: 8),
+                TextField(controller: _roomAdUrlController, decoration: const InputDecoration(labelText: 'Legacy Room Ad URL (unused)')),
+                const SizedBox(height: 8),
+                TextField(controller: _promoImageUrlController, decoration: const InputDecoration(labelText: 'Promo Image URL')),
+                const SizedBox(height: 8),
+                TextField(controller: _promoClickUrlController, decoration: const InputDecoration(labelText: 'Promo Click URL')),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _adsterraBannerCodeController,
+                  minLines: 4,
+                  maxLines: 8,
+                  keyboardType: TextInputType.multiline,
+                  decoration: const InputDecoration(
+                    labelText: 'Adsterra Banner Code / Key (320×50)',
+                    hintText: 'Paste the complete Adsterra HTML / JavaScript banner code',
+                    border: OutlineInputBorder(),
+                    alignLabelWithHint: true,
+                  ),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Auto Banner Ad ON / OFF'),
+                  subtitle: const Text('Personal promo ON hone par automatic banner hide rahega.'),
+                  value: _autoBannerAdEnabled,
+                  onChanged: (v) => setState(() => _autoBannerAdEnabled = v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Top Promo Banner ON / OFF'),
+                  value: _promoEnabled,
+                  onChanged: (v) => setState(() => _promoEnabled = v),
+                ),
+                ElevatedButton(
+                  onPressed: _saveAdAndPromoConfig,
+                  child: const Text('Save Ad & Promo Settings'),
+                ),
+                const Text('Join button ad link yahin se control hota hai. Custom promo top par aur Adsterra banner bottom par dikhega.', style: TextStyle(fontSize: 11, color: Colors.grey)),
+              ]),
+            ),
+          ),
+          if (isSuperAdmin) ...[
+          Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('ABOUT LINKS & RULES EDITOR', style: TextStyle(color: Color(0xFFF59E0B), fontWeight: FontWeight.bold)), const SizedBox(height: 6), const Text('Har line: Button Name | https://link', style: TextStyle(fontSize: 11, color: Colors.grey)), TextField(controller: _aboutLinksC, minLines: 4, maxLines: 8, decoration: const InputDecoration(labelText: 'Social / Support Links', border: OutlineInputBorder())), const SizedBox(height: 8), TextField(controller: _rulesC, minLines: 4, maxLines: 8, decoration: const InputDecoration(labelText: 'Rules (BGMI Level 30+ etc.)', border: OutlineInputBorder())), ElevatedButton(onPressed: _saveAboutRules, child: const Text('Save About & Rules'))]))),
+          ],
+          const SizedBox(height: 12),
+          const SizedBox(height: 12),
+          if (isSuperAdmin) ...[
+          TextButton.icon(
+            onPressed: _showHistory,
+            icon: const Icon(Icons.history, size: 18, color: Color(0xFFF59E0B)),
+            label: const Text('All Players History', style: TextStyle(color: Color(0xFFF59E0B))),
+          ),
+          ],
+
+    ]),
+]; 
+    // Player app navigation: Matches, Earn, Wallet, Profile.
+    // Admin and chat destinations are intentionally not exposed in this player build.
+    final navPages = [pages[0], _earnPage(), pages[1], pages[2]];
+    return Scaffold(
+      appBar: PreferredSize(preferredSize: const Size.fromHeight(76), child: Container(
+        decoration: const BoxDecoration(color: Color(0xFF0D141F), border: Border(bottom: BorderSide(color: Color(0xFF1D2F45)))),
+        child: SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(14, 8, 10, 8), child: Row(children: [
+          Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: const [
+            Text('SK ESPORTS', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900, letterSpacing: .8)),
+            SizedBox(height: 3), Row(children: [Icon(Icons.verified, color: Color(0xFF10B981), size: 12), SizedBox(width: 4), Text('BGMI  •  LVL 30+ VERIFIED', style: TextStyle(color: Color(0xFF10B981), fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: .5))]),
+          ])),
+          _headerPill(Icons.monetization_on, '$_coins', const Color(0xFFF59E0B)), const SizedBox(width: 6),
+          _headerPill(Icons.account_balance_wallet, '₹$_wallet', const Color(0xFF10B981)),
+          IconButton(icon: const Icon(Icons.notifications_none, color: Color(0xFF94A3B8)), onPressed: _sync, tooltip: 'Refresh'),
+        ]))),
+      )),
+      body: _loading ? const Center(child: CircularProgressIndicator()) : navPages[_tab],
+      bottomNavigationBar: BottomNavigationBar(
+        type: BottomNavigationBarType.fixed,
+        backgroundColor: const Color(0xFF0D141F),
+        elevation: 12,
+        currentIndex: _tab,
+        selectedItemColor: const Color(0xFF10B981),
+        unselectedItemColor: const Color(0xFF64748B),
+        selectedLabelStyle: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800),
+        unselectedLabelStyle: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
+        onTap: (i) => setState(() => _tab = i),
+        items: const [
+          BottomNavigationBarItem(icon: Icon(Icons.gamepad), label: 'Matches'),
+          BottomNavigationBarItem(icon: Icon(Icons.task_alt), label: 'Earn'),
+          BottomNavigationBarItem(icon: Icon(Icons.account_balance_wallet), label: 'Wallet'),
+          BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Profile'),
+        ],
+      ),
+    );
+  }
+
+}
+).hasMatch(newId)){
+                    _msg('BGMI Name aur exact 11-digit BGMI ID enter karein.');
+                  }else{
+                    try{
+                      final freshToken=await _freshAdminToken();
+                      final save=await http.patch(
+                        Uri.parse('$kDbUrl/users/${widget.uid}.json?auth=${Uri.encodeQueryComponent(freshToken)}'),
+                        body:jsonEncode({'ign':newName,'bgmiId':newId}),
+                      ).timeout(const Duration(seconds:20));
+                      if(save.statusCode<200||save.statusCode>=300)throw Exception('Profile save failed (HTTP ${save.statusCode})');
+                      if(mounted){
+                        setState(()=>{_ign=newName,_bgmiId=newId});
+                        _msg('BGMI delivery ID updated. New UC requests mein ye ID use hogi.');
+                      }
+                    }catch(e){_msg('ID update nahi hui: $e');}
+                  }
+                }
+                nameC.dispose();idC.dispose();
+              },
+              icon:const Icon(Icons.edit,size:16),label:const Text('Change ID'),
+            )),
+          ])),
+          const SizedBox(height:16),
+          Text(isCode?'Redeem cost: $selected coins (₹$cost value)':isBgmi?'Selected: ${bgmiPackData[selected]!['uc']} UC + ${bgmiPackData[selected]!['bonus']} Bonus UC • ₹$selected':'Cash payout amount: ₹$selected',style:const TextStyle(color:Color(0xFF10B981),fontWeight:FontWeight.w900)),
+          const SizedBox(height:10),
+          SizedBox(height:48,child:ElevatedButton(
+            style:ElevatedButton.styleFrom(backgroundColor:const Color(0xFF10B981),foregroundColor:Colors.black),
+            onPressed:!enough||submitting?null:()async{
+              String payoutType=isCash?(payoutMethod.endsWith('UPI')?'UPI':'BANK'):type;
+              final upi=payoutMethod=='New UPI'?upiC.text.trim():_upiId.trim();
+              final holder=payoutMethod=='New Bank'?holderC.text.trim():_payoutHolder.trim();
+              final account=payoutMethod=='New Bank'?accountC.text.trim():_payoutAccount.trim();
+              final ifsc=(payoutMethod=='New Bank'?ifscC.text.trim():_payoutIfsc.trim()).toUpperCase();
+              if(isCash&&(selected<50||selected>_wallet))return _msg('Cash amount ₹50 se kam ya available wallet balance se zyada nahi ho sakta.');
+              if(isCash&&payoutType=='UPI'&&(upi.isEmpty||!upi.contains('@')))return _msg('Valid UPI ID required.');
+              if(isCash&&payoutType=='BANK'&&(holder.isEmpty||account.isEmpty||ifsc.length<8))return _msg('Complete valid bank details.');
+              if(isBgmi&&(_bgmiId.trim().isEmpty||!RegExp(r'^\\d{10,11}$').hasMatch(_bgmiId.trim())||_ign.trim().isEmpty||_bgmiId=='Not Set'))return _msg('Profile mein valid BGMI Name aur 10/11 digit BGMI ID set karein.');
+              refresh(()=>submitting=true);
+              try{
+                final now=DateTime.now().millisecondsSinceEpoch,id=DateTime.now().microsecondsSinceEpoch.toString();
+                final isCoinRedeem=isCode,amountInRupees=isCode?selected~/100:selected;
+                final payoutSnapshot=<String,dynamic>{
+                  'type':payoutType,'upiId':payoutType=='UPI'?upi:'',
+                  'holderName':payoutType=='BANK'?holder:'','accountNumber':payoutType=='BANK'?account:'',
+                  'ifsc':payoutType=='BANK'?ifsc:'','bgmiId':isBgmi?_bgmiId.trim():'',
+                  'bgmiName':isBgmi?_ign.trim():'','submittedAt':now,'snapshotVersion':1,
+                  'packValue':selected,'currency':isCode?'COINS':'INR',
+                  'uc':isBgmi?bgmiPackData[selected]!['uc']:0,
+                  'bonusUc':isBgmi?bgmiPackData[selected]!['bonus']:0,
+                  'packLabel':isBgmi?'${bgmiPackData[selected]!['uc']} UC + ${bgmiPackData[selected]!['bonus']} Bonus UC • ₹$selected':isCode?'$selected Coins':'Custom Cash ₹$selected',
+                };
+                final balanceRes=await http.get(Uri.parse('$kDbUrl/users/${widget.uid}/${isCoinRedeem?'coins':'wallet'}.json?auth=${widget.token}')).timeout(const Duration(seconds:15));
+                if(balanceRes.statusCode!=200)throw Exception('Wallet balance fetch failed');
+                final freshBalance=_num(jsonDecode(balanceRes.body));
+                final debit=isCoinRedeem?selected:selected;
+                if(freshBalance<debit)throw Exception(isCoinRedeem?'Not enough coins':'Not enough cash balance');
+                final request=<String,dynamic>{
+                  'uid':widget.uid,'ign':_ign,'amt':amountInRupees,'status':'PENDING',
+                  'walletDebited':!isCoinRedeem,'coinsDebited':isCoinRedeem?selected:0,
+                  'txnId':id,'createdAt':now,'submittedAt':now,'type':payoutType,
+                  'productType':type,'payoutSnapshot':payoutSnapshot,
+                  'deliveryPolicy':isCode?'PRIVATE_USER_REWARDS_HISTORY_OR_ADMIN_BOT_DM':isBgmi?'BGMI_ID_NAME_IMMUTABLE_SNAPSHOT':'MANUAL_PAYOUT',
+                };
+                if(isCash)request.addAll({'payout':payoutSnapshot,'upi':payoutSnapshot['upiId'],'holderName':payoutSnapshot['holderName'],'accountNumber':payoutSnapshot['accountNumber'],'ifsc':payoutSnapshot['ifsc']});
+                final path=isCash?'withdrawals/$id':'redeemRequests/$id';
+                final txn=<String,dynamic>{'title':isCode?'Google Play Code Request':isBgmi?'BGMI UC Request':'Cash Payout Request','sub':isCode?'$selected coins • Private code delivery pending':isBgmi?'BGMI UC • Delivery pending':'$payoutType • Pending approval','amt':amountInRupees,'coinAmount':isCoinRedeem?selected:0,'status':'DEBITED','createdAt':now,'requestId':id,'requestType':payoutType};
+                final patch=<String,dynamic>{
+                  'users/${widget.uid}/${isCoinRedeem?'coins':'wallet'}':freshBalance-debit,
+                  'users/${widget.uid}/txns/$id':txn,path:request,
+                };
+                if(isCash&&saveDefault&&(payoutMethod=='New UPI'||payoutMethod=='New Bank')){
+                  patch['users/${widget.uid}/payoutType']=payoutType;
+                  patch['users/${widget.uid}/upiId']=payoutType=='UPI'?upi:_upiId;
+                  patch['users/${widget.uid}/payoutHolder']=payoutType=='BANK'?holder:'';
+                  patch['users/${widget.uid}/payoutAccount']=payoutType=='BANK'?account:'';
+                  patch['users/${widget.uid}/payoutIfsc']=payoutType=='BANK'?ifsc:'';
+                }
+                final save=await http.patch(Uri.parse('$kDbUrl/.json?auth=${widget.token}'),body:jsonEncode(patch)).timeout(const Duration(seconds:20));
+                if(save.statusCode<200||save.statusCode>=300)throw Exception('Request save failed HTTP ${save.statusCode}');
+                if(mounted)setState(()=>isCoinRedeem?_coins=freshBalance-debit:_wallet=freshBalance-debit);
+                if(screenContext.mounted){Navigator.pop(screenContext);_msg(isCode?'Redeem request submitted. Code will be delivered privately after approval.':'Request submitted successfully.');}
+              }catch(e){refresh(()=>submitting=false);_msg('Request failed: $e');}
+            },
+            child:Text(submitting?'SUBMITTING...':isCode?'REDEEM PRIVATELY':isBgmi?'REQUEST UC':'SUBMIT PAYOUT',style:const TextStyle(fontWeight:FontWeight.w900)),
+          )),
+          if(!enough)const Padding(padding:EdgeInsets.only(top:8),child:Text('Insufficient balance for this pack.',style:TextStyle(color:Colors.redAccent,fontSize:11))),
+        ])),
+      );
+    })));
+  }
+
+  void _editRoom(Map m) {
+    final idC = TextEditingController(text: '${m['rId']}'),
+        passC = TextEditingController(text: '${m['rPass']}');
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Room ID & Pass', style: TextStyle(fontSize: 15)),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: idC, decoration: const InputDecoration(labelText: 'Room ID', border: OutlineInputBorder())),
+          const SizedBox(height: 8),
+          TextField(controller: passC, decoration: const InputDecoration(labelText: 'Password', border: OutlineInputBorder())),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFF59E0B)),
+            onPressed: () async {
+              final roomId = idC.text.trim(), roomPass = passC.text.trim();
+              final res = await http.patch(Uri.parse('$kDbUrl/matches/${m['id']}.json?auth=${widget.token}'), body: jsonEncode({'rId': roomId, 'rPass': roomPass}));
+              if (res.statusCode < 200 || res.statusCode >= 300) return _msg('Room save nahi hua (HTTP ${res.statusCode}).');
+              if (mounted) setState(() { m['rId'] = roomId; m['rPass'] = roomPass; });
+              if (ctx.mounted) Navigator.pop(ctx);
+              _msg('Room ID & Password updated!');
+            },
+            child: const Text('Save', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+    void _addMatch() {
+    if (!_can('matches_manage')) {
+      _msg('Match publish karne ki permission nahi hai.');
+      return;
+    }
+    final tC = TextEditingController(),
+        mapC = TextEditingController(text: 'Erangel'),
+        modeC = TextEditingController(text: 'SOLO'),
+        feeC = TextEditingController(text: '30'),
+        killC = TextEditingController(text: '20'),
+        winC = TextEditingController(text: '175'),
+        startC = TextEditingController(text: _dateTimeInput(DateTime.now().add(const Duration(hours: 1)))),
+        roomC = TextEditingController(text: _dateTimeInput(DateTime.now().add(const Duration(minutes: 45))));
+    var publishing = false;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Create New Match', style: TextStyle(fontSize: 15)),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: tC, decoration: const InputDecoration(labelText: 'Title')),
+            TextField(controller: mapC, decoration: const InputDecoration(labelText: 'Map (Erangel/Miramar/Vikendi/Livik)')),
+            TextField(controller: modeC, decoration: const InputDecoration(labelText: 'Mode (SOLO/DUO/SQUAD)')),
+            TextField(controller: startC, readOnly: true, onTap: () => _pickDateTime(startC), decoration: const InputDecoration(labelText: 'Match Date & Time', suffixIcon: Icon(Icons.calendar_month))),
+            const Padding(padding: EdgeInsets.symmetric(vertical: 4), child: Text('Registration auto-close selected match date & time par hoga.', style: TextStyle(fontSize: 11, color: Colors.amber))),
+            TextField(controller: roomC, readOnly: true, onTap: () => _pickDateTime(roomC), decoration: const InputDecoration(labelText: 'Room ID Release Date & Time', suffixIcon: Icon(Icons.schedule))),
+            TextField(controller: feeC, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Entry Fee')),
+            TextField(controller: killC, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Per Kill')),
+            TextField(controller: winC, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Chicken Dinner Prize')),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: publishing ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
+            onPressed: publishing ? null : () async {
+              if (tC.text.trim().isEmpty) {
+                _msg('Match title enter karein.');
+                return;
+              }
+              DateTime? parseTime(String v) => DateTime.tryParse(v.trim().replaceFirst(' ', 'T'));
+              final st = parseTime(startC.text), rm = parseTime(roomC.text);
+              if (st == null || rm == null) {
+                _msg('Calendar se match date/time aur room release select karein.');
+                return;
+              }
+              publishing = true;
+              if (ctx.mounted) (ctx as Element).markNeedsBuild();
+              try {
+                final sessionToken = await _freshAdminToken();
+                final now = DateTime.now().millisecondsSinceEpoch;
+                final matchData = <String, dynamic>{
+                  'title': tC.text.trim(),
+                  'map': mapC.text.trim(),
+                  'mode': modeC.text.trim().toUpperCase(),
+                  'time': _smartMatchTime({'startAt': st.millisecondsSinceEpoch}),
+                  'startAt': st.millisecondsSinceEpoch,
+                  'createdAt': now,
+                  'closeAt': st.millisecondsSinceEpoch,
+                  'roomReleaseAt': rm.millisecondsSinceEpoch,
+                  'hold': false,
+                  'status': 'OPEN',
+                  'fee': _num(feeC.text),
+                  'kill': _num(killC.text),
+                  'win': _num(winC.text),
+                  'slots': (mapC.text.trim().toLowerCase().contains('livik') ? 52 : 100) ~/
+                      (modeC.text.trim().toUpperCase().contains('SQUAD') ? 4 :
+                       (modeC.text.trim().toUpperCase().contains('DUO') ? 2 : 1)),
+                  'joined': 0,
+                  'rId': '15 min before match',
+                  'rPass': '****',
+                };
+                final created = await http.post(
+                  Uri.parse('$kDbUrl/matches.json?auth=$sessionToken'),
+                  headers: {'Content-Type': 'application/json'},
+                  body: jsonEncode(matchData),
+                ).timeout(const Duration(seconds: 25));
+                if (created.statusCode < 200 || created.statusCode >= 300) {
+                  String reason = created.body;
+                  try {
+                    final decodedError = jsonDecode(created.body);
+                    if (decodedError is Map && decodedError['error'] != null) reason = decodedError['error'].toString();
+                  } catch (_) {}
+                  throw Exception('Firebase match save reject (HTTP ${created.statusCode}): $reason');
+                }
+                final decoded = jsonDecode(created.body);
+                final key = decoded is Map ? decoded['name']?.toString() : null;
+                if (key == null || key.isEmpty) {
+                  throw Exception('Firebase ne match ID return nahi ki. Save verify nahi hua.');
+                }
+                var hisaabWarning = '';
+                if (isSuperAdmin) {
+                  try {
+                    final fresh = {
+                      'title': tC.text.trim(),
+                      'collection': 0,
+                      'prizeSent': 0,
+                      'settled': false,
+                      'status': 'OPEN',
+                      'updatedAt': DateTime.now().millisecondsSinceEpoch,
+                    };
+                    final h = await http.put(
+                      Uri.parse('$kDbUrl/match_hisaab/$key.json?auth=$sessionToken'),
+                      headers: {'Content-Type': 'application/json'},
+                      body: jsonEncode(fresh),
+                    ).timeout(const Duration(seconds: 20));
+                    if (h.statusCode < 200 || h.statusCode >= 300) {
+                      hisaabWarning = ' Match publish ho gaya, lekin match hisaab create nahi hua (HTTP ${h.statusCode}).';
+                    }
+                  } catch (e) {
+                    hisaabWarning = ' Match publish ho gaya, lekin match hisaab create nahi hua: $e';
+                  }
+                }
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) {
+                  _msg('Match successfully publish ho gaya! ID: $key.$hisaabWarning');
+                  await _sync();
+                }
+              } catch (e) {
+                publishing = false;
+                if (ctx.mounted) (ctx as Element).markNeedsBuild();
+                if (mounted) _msg(e.toString().replaceFirst('Exception: ', ''));
+              }
+            },
+            child: const Text('Publish', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _addManualBalance(Map u) {
+    if (!isSuperAdmin) return _msg('Add Balance ka access sirf Super Admin ko hai.');
+    final amountC = TextEditingController();
+    final reasonC = TextEditingController(text: 'Manual Bonus / Refund');
+    final uid = (u['uid'] ?? '').toString();
+    if (uid.isEmpty) return _msg('Player UID nahi mila.');
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Add Balance • ${u['ign'] ?? 'Player'}', style: const TextStyle(fontSize: 15)),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('Current balance: ₹${_num(u['wallet'])}', style: const TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.bold)),
+          TextField(controller: amountC, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Add Amount (₹)')),
+          TextField(controller: reasonC, decoration: const InputDecoration(labelText: 'Reason (Bonus / Refund / Test)')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
+            onPressed: () async {
+              if (!isSuperAdmin) return _msg('Add Balance ka access sirf Super Admin ko hai.');
+              final amount = _num(amountC.text.trim());
+              final reason = reasonC.text.trim();
+              if (amount <= 0 || reason.isEmpty) return _msg('Valid amount aur reason dalein.');
+              Navigator.pop(ctx);
+              try {
+                final latest = await http.get(Uri.parse('$kDbUrl/users/$uid.json?auth=${widget.token}'));
+                if (latest.statusCode != 200 || latest.body == 'null') throw Exception('Player account nahi mila.');
+                final player = jsonDecode(latest.body) as Map;
+                final oldBalance = _num(player['wallet']);
+                final newBalance = oldBalance + amount;
+                await _saveTxn(uid, newBalance, reason, 'Manual credit by SK ESPORTS Admin', amount, 'CREDITED');
+                _msg('₹$amount ${u['ign'] ?? 'Player'} ke wallet mein add ho gaye.');
+                await _sync();
+              } catch (e) {
+                _msg(e.toString().replaceAll('Exception: ', ''));
+              }
+            },
+            child: const Text('Add Balance', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+  void _sendPrize(Map u, {Map? match}) {
+    if (!isSuperAdmin) return _msg('Prize bhejne ka access sirf Super Admin ko hai.');
+    final amtC = TextEditingController(), noteC = TextEditingController(text: 'Winning Prize');
+    final uid = (u['uid'] ?? '').toString().trim();
+    if (uid.isEmpty) return _msg('Recipient UID nahi mila.');
+    final eligible = match != null
+        ? <Map>[if (match['players'] is Map && (match['players'] as Map).containsKey(uid)) match]
+        : _matches.where((m) => m is Map && m['players'] is Map && (m['players'] as Map).containsKey(uid)).cast<Map>().toList();
+    if (eligible.isEmpty) return _msg('Is exact player/team UID ka selected match roster mein nahi mila.');
+    String selectedId = eligible.first['id'].toString();
+    final boundMatchId = match?['id']?.toString();
+    final roster = match != null && match['players'] is Map ? (match['players'] as Map)[uid] : null;
+    final rosterIgn = roster is Map ? (roster['ign'] ?? u['ign'] ?? 'Player').toString() : (u['ign'] ?? 'Player').toString();
+    final slot = roster is Map ? _num(roster['slotNumber']) : 0;
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setDialogState) => AlertDialog(
+        title: Text('Send Prize to $rosterIgn${slot > 0 ? ' • Slot #$slot' : ''}', style: const TextStyle(fontSize: 15)),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(
+            value: selectedId,
+            decoration: const InputDecoration(labelText: 'Select Match'),
+            items: eligible.map((m) => DropdownMenuItem<String>(value: m['id'].toString(), child: Text((m['title'] ?? 'Match').toString(), overflow: TextOverflow.ellipsis))).toList(),
+            onChanged: boundMatchId != null ? null : (v) { if (v != null) setDialogState(() => selectedId = v); },
+          ),
+          Text('Recipient UID: $uid', style: const TextStyle(fontSize: 10, color: Colors.grey)),
+          TextField(controller: amtC, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Amount (₹)')),
+          TextField(controller: noteC, decoration: const InputDecoration(labelText: 'Reason')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFF59E0B)),
+            onPressed: () async {
+              if (!isSuperAdmin) return _msg('Prize bhejne ka access sirf Super Admin ko hai.');
+              final add = _num(amtC.text);
+              if (add <= 0) return _msg('Valid prize amount dalein.');
+              final chosen = eligible.firstWhere((m) => m['id'].toString() == selectedId);
+              if (boundMatchId != null && chosen['id'].toString() != boundMatchId) return _msg('Selected match binding mismatch. Dobara Players list kholein.');
+              final selectedRoster = chosen['players'] is Map ? (chosen['players'] as Map)[uid] : null;
+              if (selectedRoster is! Map) return _msg('Is match mein ye exact UID ab joined nahi hai.');
+              Navigator.pop(ctx);
+              try {
+                final latest = await http.get(Uri.parse('$kDbUrl/users/$uid.json?auth=${widget.token}'));
+                if (latest.statusCode != 200 || latest.body == 'null') throw Exception('Selected recipient account nahi mila.');
+                final latestUser = jsonDecode(latest.body) as Map;
+                final bal = _num(latestUser['wallet']) + add;
+                final exactIgn = (selectedRoster['ign'] ?? latestUser['ign'] ?? 'Player').toString();
+                await _saveTxn(uid, bal, noteC.text.trim(), 'SK ESPORTS Admin • ${chosen['title']} • $exactIgn', add, 'CREDITED');
+                await _addMatchPrize(selectedId, chosen['title'].toString(), add);
+                if (mounted) {
+                  setState(() {
+                    final userIndex = _users.indexWhere((x) => (x['uid'] ?? '').toString() == uid);
+                    if (userIndex >= 0) _users[userIndex] = {..._users[userIndex], 'wallet': bal};
+                  });
+                  _msg('₹$add prize $exactIgn (UID matched) ke wallet mein credit ho gaya.');
+                }
+              } catch (e) { _msg(e.toString().replaceAll('Exception: ', '')); }
+            },
+            child: const Text('Send', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      )),
+    );
+  }
+  void _showPlayers(Map m) {
+    final pMap = m['players'] is Map ? m['players'] as Map : {};
+    final originalEntries = pMap.entries.toList();
+    final originalPositions = <String, int>{for (var i = 0; i < originalEntries.length; i++) originalEntries[i].key.toString(): i + 1};
+    final list = originalEntries..sort((a, b) {
+      final ap = a.value is Map ? _num((a.value as Map)['slotNumber']) : 0;
+      final bp = b.value is Map ? _num((b.value as Map)['slotNumber']) : 0;
+      final aSlot = ap > 0 ? ap : (originalPositions[a.key.toString()] ?? 0);
+      final bSlot = bp > 0 ? bp : (originalPositions[b.key.toString()] ?? 0);
+      return aSlot.compareTo(bSlot);
+    });
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Players (${list.length}/${m['slots']})', style: const TextStyle(fontSize: 15)),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: list.isEmpty
+              ? const Text('Abhi kisi ne join nahi kiya hai.')
+              : ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: list.length,
+                  itemBuilder: (_, i) {
+                    final uid = list[i].key.toString();
+                    final p = list[i].value is Map ? list[i].value as Map : {};
+                    final u = _users.firstWhere(
+                      (x) => x['uid'] == uid,
+                      orElse: () => {'uid': uid, 'ign': p['ign'] ?? 'Player', 'wallet': 0},
+                    );
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('Slot #${_num(p['slotNumber']) > 0 ? p['slotNumber'] : i + 1} • ${p['ign'] ?? u['ign'] ?? 'Player'}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                      subtitle: Text(
+                        p['members'] is List
+                          ? (p['members'] as List).asMap().entries.map((e) => '${e.key + 1}. ${(e.value as Map)['ign'] ?? '-'} • ID: ${(e.value as Map)['bgmiId'] ?? '-'}').join('\n')
+                          : 'ID: ${p['bgmiId'] ?? '-'}',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      trailing: isSuperAdmin ? ElevatedButton(
+                        style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981), padding: const EdgeInsets.symmetric(horizontal: 10)),
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _sendPrize({'uid': uid, 'ign': p['ign'] ?? u['ign'] ?? 'Player'}, match: m);
+                        },
+                        child: const Text('Send Prize', style: TextStyle(color: Colors.black, fontSize: 12, fontWeight: FontWeight.bold)),
+                      ) : null,
+                    );
+                  },
+                ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+      ),
+    );
+  }
+
+  void _showPaymentSettingsDialog() {
+    if (!isSuperAdmin) {
+      _msg('UPI ID aur QR Code sirf Super Admin change kar sakta hai.');
+      return;
+    }
+    if (!isSuperAdmin) return;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('PAYMENT METHOD / UPI DETAILS', style: TextStyle(color: Color(0xFFF59E0B), fontSize: 16)),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: _upiC, decoration: const InputDecoration(labelText: 'Your UPI ID (Auto QR)', border: OutlineInputBorder())),
+            const SizedBox(height: 10),
+            TextField(controller: _qrC, decoration: const InputDecoration(labelText: 'Custom QR Image URL (Optional)', border: OutlineInputBorder())),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981), minimumSize: const Size.fromHeight(42)),
+                onPressed: () async {
+                  _upiId = _upiC.text.trim();
+                  _qrUrl = _qrC.text.trim();
+                  final res = await http.patch(Uri.parse('$kDbUrl/config.json?auth=${widget.token}'), body: jsonEncode({'upiId': _upiId, 'qrUrl': _qrUrl}));
+                  if (res.statusCode < 200 || res.statusCode >= 300) return _msg('Payment details save nahi hue.');
+                  _msg('New Payment QR Live!');
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (mounted) setState(() {});
+                },
+                child: const Text('Update QR Live', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+              ),
+            ),
+          ]),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+      ),
+    );
+  }
+
+  Widget build(BuildContext context) {
+    final showPromo = _promoEnabled && _promoImageUrl.isNotEmpty;
+    final showAutoAd = _bannerEnabled && _autoBannerAdEnabled && _adsterraBannerCode.trim().isNotEmpty;
+    final showBanner = showPromo;
+    // Restore Super Admin dashboard shortcuts above Matches; Co-Admin tools stay in Admin tab.
+    final showSuperAdminShortcuts = false;
+    final leadingItems = (showBanner ? 1 : 0) + (showSuperAdminShortcuts ? 1 : 0);
+    final visibleMatches = _matches.where((match) {
+      final mode = (match['mode'] ?? '').toString().toLowerCase();
+      if (_matchFilter == 'Squad') return mode.contains('squad');
+      if (_matchFilter == 'Duo') return mode.contains('duo');
+      if (_matchFilter == 'TDM') return mode.contains('tdm');
+      if (_matchFilter == 'Free') return _num(match['fee']) == 0 || mode.contains('free');
+      return true;
+    }).toList();
+    final pages = [
+      Column(children: [
+        Padding(padding: const EdgeInsets.fromLTRB(12, 12, 12, 7), child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 350),
+          child: Container(key: ValueKey(_clock.second ~/ 3), width: double.infinity, padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF123B35), Color(0xFF131E2E), Color(0xFF17243A)]), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF1D4B45))),
+            child: Row(children: [const Icon(Icons.sports_esports, color: Color(0xFFF59E0B), size: 30), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(['PLAY • COMPETE • WIN','ZERO-AD ROOM ACCESS','WELCOME TO SK ESPORTS'][(_clock.second ~/ 3) % 3], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: .6)),
+              const SizedBox(height: 4), const Text('BGMI CUSTOM LOBBIES', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10, letterSpacing: 1.1)),
+            ]))]),
+          ),
+        )),
+        SizedBox(height: 43, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: ['All','Squad','Duo','TDM','Free'].map((filter) => Padding(padding: const EdgeInsets.only(right: 7), child: ChoiceChip(
+          label: Text(filter == 'All' ? 'All Lobbies' : filter == 'Free' ? 'Free Scrims' : filter), selected: _matchFilter == filter,
+          onSelected: (_) => setState(() => _matchFilter = filter), selectedColor: const Color(0xFF10B981).withOpacity(.18), backgroundColor: const Color(0xFF0D141F),
+          side: BorderSide(color: _matchFilter == filter ? const Color(0xFF10B981) : const Color(0xFF1D2F45)),
+          labelStyle: TextStyle(color: _matchFilter == filter ? const Color(0xFF10B981) : const Color(0xFF94A3B8), fontSize: 11, fontWeight: FontWeight.bold),
+        ))).toList())),
+        Expanded(child: ListView.builder(
+        padding: const EdgeInsets.all(12),
+        itemCount: visibleMatches.length + leadingItems,
+        itemBuilder: (_, i) {
+          if (showPromo && i == 0) {
+            return Card(
+              margin: const EdgeInsets.only(bottom: 12),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () async {
+                  final u = Uri.tryParse(_promoClickUrl);
+                  if (u != null && (u.scheme == 'https' || u.scheme == 'http')) {
+                    await launchUrl(u, mode: LaunchMode.externalApplication);
+                  }
+                },
+                child: Image.network(_promoImageUrl, height: 110, width: double.infinity, fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const Padding(
+                    padding: EdgeInsets.all(16), child: Text('SK ESPORTS PROMO'),
+                  ),
+                ),
+              ),
+            );
+          }
+          final m = visibleMatches[i - leadingItems],
+              joined = m['isJoined'] == true,
+              isFull = _matchPlayerCount(m) >= _num(m['slots']),
+              closed = _matchClosed(m),
+              prizeConfig = m['prizeConfig'],
+              rankPool = _num(prizeConfig is Map ? prizeConfig['rankPool'] : 0),
+              rankSplitRaw = prizeConfig is Map ? prizeConfig['rankSplit'] : null,
+              rankSplit = rankSplitRaw is List && rankSplitRaw.length >= 3 ? rankSplitRaw : const [0.50, 0.30, 0.20],
+              rank1 = (rankPool * (double.tryParse('${rankSplit[0]}') ?? 0.50)).floor(),
+              rank2 = (rankPool * (double.tryParse('${rankSplit[1]}') ?? 0.30)).floor(),
+              rank3 = (rankPool * (double.tryParse('${rankSplit[2]}') ?? 0.20)).floor();
+          return Card(
+            margin: const EdgeInsets.only(bottom: 12),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Expanded(child: Text('${m['title']} (${m['map']} • ${m['mode']})', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14))),
+                  const SizedBox(width: 8),
+                  Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: (closed || _isMatchCompleted(m) ? const Color(0xFF64748B) : const Color(0xFF10B981)).withOpacity(.15), borderRadius: BorderRadius.circular(20)), child: Text(_isMatchCompleted(m) ? 'COMPLETED' : (closed ? 'CLOSED' : 'OPEN'), style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: _isMatchCompleted(m) || closed ? const Color(0xFF94A3B8) : const Color(0xFF10B981)))),
+                ]),
+                const SizedBox(height: 5),
+                Text(_smartMatchTime(m), style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 10),
+                Row(children: [
+                  Expanded(child:_compactMatchStat('POOL','₹${m['prize'] ?? m['prizePool'] ?? 0}',const Color(0xFFF59E0B))),
+                  Expanded(child:_compactMatchStat('KILL','₹${m['kill'] ?? 0}',const Color(0xFF10B981))),
+                  Expanded(child:_compactMatchStat('ENTRY','₹${m['fee'] ?? m['entryFee'] ?? 0}',const Color(0xFF94A3B8))),
+                  Expanded(child:_compactMatchStat('WIN','₹${m['winnerBonus'] ?? m['win'] ?? 0}',const Color(0xFF38BDF8))),
+                ]),
+                const SizedBox(height: 2),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  decoration: BoxDecoration(color: const Color(0xFF131E2E), borderRadius: BorderRadius.circular(8)),
+                  child: Row(children: [
+                    const Text('TOP 3 BONUS', style: TextStyle(color: Color(0xFFF59E0B), fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: .5)),
+                    const SizedBox(width: 8),
+                    Expanded(child: _compactMatchStat('#1', '₹$rank1 bonus', const Color(0xFFF59E0B))),
+                    Expanded(child: _compactMatchStat('#2', '₹$rank2 bonus', const Color(0xFFCBD5E1))),
+                    Expanded(child: _compactMatchStat('#3', '₹$rank3 bonus', const Color(0xFFCD7F32))),
+                  ]),
+                ),
+                const SizedBox(height: 8),
+                Row(children: [
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Text('${_matchPlayerCount(m)}/${m['slots']} slots', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10, fontWeight: FontWeight.w700)),
+                      const SizedBox(width: 8),
+                      InkWell(onTap:()=>_showPlayers(m), child: const Text('Players', style: TextStyle(color: Color(0xFF38BDF8), fontSize: 10, fontWeight: FontWeight.w800))),
+                    ]),
+                    const SizedBox(height: 5),
+                    ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(minHeight: 5, value: _num(m['slots']) <= 0 ? 0 : (_matchPlayerCount(m) / _num(m['slots'])).clamp(0.0, 1.0), backgroundColor: const Color(0xFF1D2F45), valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF10B981)))),
+                    if (joined && _slotNumberFor(m, widget.uid) > 0) Padding(padding: const EdgeInsets.only(top: 3), child: Text('YOUR SLOT #${_slotNumberFor(m, widget.uid)}', style: const TextStyle(color: Color(0xFF10B981), fontSize: 9, fontWeight: FontWeight.bold))),
+                  ])),
+                  const SizedBox(width: 10),
+                  ElevatedButton(style: ElevatedButton.styleFrom(minimumSize: const Size(76, 38), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), backgroundColor: joined ? const Color(0xFF10B981) : const Color(0xFFF59E0B), foregroundColor: Colors.black), onPressed: (joined || isFull || closed || _isMatchCompleted(m)) ? null : () => _startJoinAd(m), child: Text(joined ? 'JOINED' : (closed ? 'CLOSED' : (isFull ? 'FULL' : 'JOIN ₹${m['fee']}')), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 11))),
+                ]),
+              ]),
+            ),
+          );
+        },
+        )),
+        if (showAutoAd)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+            child: Card(
+              margin: EdgeInsets.zero,
+              clipBehavior: Clip.antiAlias,
+              child: Center(
+                child: SizedBox(width: 320, height: 50,
+                  child: AdsterraBanner(code: _adsterraBannerCode)),
+              ),
+            ),
+          ),
+      ]),
+      _walletPage(),
+      ListView(padding: const EdgeInsets.all(16), children: [
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF132A2A), Color(0xFF0D141F)]), borderRadius: BorderRadius.circular(17), border: Border.all(color: const Color(0xFF1D4B45))),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Container(width: 54, height: 54, decoration: BoxDecoration(color: const Color(0xFF10B981).withOpacity(.15), borderRadius: BorderRadius.circular(16)), child: const Icon(Icons.person, color: Color(0xFF10B981), size: 30)),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(_ign, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 4), const Text('LVL 30+ • VERIFIED PLAYER', style: TextStyle(color: Color(0xFF10B981), fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: .5)),
+              ])),
+              IconButton(onPressed: _editPlayerProfile, icon: const Icon(Icons.edit_outlined, color: Color(0xFFF59E0B)), tooltip: 'Edit Profile & BGMI ID'),
+            ]),
+            const Divider(color: Color(0xFF1D2F45), height: 22),
+            _profileLine('REAL NAME',_realName.isEmpty?'Not Set':_realName,Icons.person_outline),
+            const SizedBox(height:9),_profileLine('BGMI NAME',_ign,Icons.badge_outlined),
+            const SizedBox(height:9),_profileLine('BGMI ID',_bgmiId,Icons.sports_esports),
+            const SizedBox(height:9),_profileLine('GENDER',_gender,Icons.wc),
+            const SizedBox(height:9),_profileLine('PAYOUT',_payoutType=='BANK'?'Bank account saved':(_upiId.isEmpty?'Not Set':_upiId),Icons.account_balance),
+            const SizedBox(height: 9), _profileLine('EMAIL', widget.email, Icons.mail_outline),
+            const SizedBox(height: 9), _profileLine('ACCOUNT', isSuperAdmin ? 'SUPER ADMIN' : (_isCoAdmin ? 'CO-ADMIN' : 'PLAYER'), Icons.verified_user_outlined),
+          ]),
+        ),
+
+        Card(child: Padding(padding: const EdgeInsets.all(14), child: Text('RULES:\n$_rulesText'))),
+        ..._aboutLinks.map((link) => Padding(padding: const EdgeInsets.only(bottom: 7), child: OutlinedButton.icon(onPressed: () async { final uri = Uri.tryParse(link['url'].toString()); if (uri != null && !await launchUrl(uri, mode: LaunchMode.externalApplication)) { await Clipboard.setData(ClipboardData(text: link['url'].toString())); _msg('Link copied!'); } }, icon: const Icon(Icons.open_in_new), label: Text(link['label'].toString())))),
+                OutlinedButton(
+          onPressed: () async {
+            await (await SharedPreferences.getInstance()).clear();
+            if (!context.mounted) return;
+            Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const AuthScreen()));
+          },
+          child: const Text('Logout', style: TextStyle(color: Colors.redAccent)),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  final uri = Uri.parse('https://skplaystudio.github.io/sk-play-studio/privacy.html');
+                  try {
+                    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+                    if (!opened && mounted) _msg('Privacy Policy browser mein open nahi hua.');
+                  } catch (_) {
+                    if (mounted) _msg('Privacy Policy open nahi ho paya. Please try again.');
+                  }
+                },
+                icon: const Icon(Icons.privacy_tip_outlined, size: 16),
+                label: const Text('Privacy Policy', maxLines: 1, overflow: TextOverflow.ellipsis),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF10B981),
+                  side: const BorderSide(color: Color(0xFF1D2F45)),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  final uri = Uri.parse('https://skplaystudio.github.io/sk-play-studio/terms.html');
+                  try {
+                    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+                    if (!opened && mounted) _msg('Terms & Conditions browser mein open nahi hua.');
+                  } catch (_) {
+                    if (mounted) _msg('Terms & Conditions open nahi ho paya. Please try again.');
+                  }
+                },
+                icon: const Icon(Icons.description_outlined, size: 16),
+                label: const Text('Terms & Conditions', maxLines: 1, overflow: TextOverflow.ellipsis),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF38BDF8),
+                  side: const BorderSide(color: Color(0xFF1D2F45)),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                ),
+              ),
+            ),
+          ],
+        ),
+
+      ]),
+      _chatPage(),
+      if (isAdmin)
+        ListView(padding: const EdgeInsets.all(14), children: [
+          if (_isCoAdmin) ...[
+            const Text('CO-ADMIN CONTROL PANEL', style: TextStyle(color: Color(0xFFF59E0B), fontWeight: FontWeight.bold, fontSize: 16)),
+            const SizedBox(height: 10),
+            _adminQuickActions(),
+            if (_permissionLoadError.isNotEmpty)
+              Card(color: Colors.red.withOpacity(0.10), child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Text(_permissionLoadError, style: const TextStyle(color: Colors.redAccent)),
+              )),
+            if (!_permissionLabels.keys.any(_can))
+              Card(child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('Abhi app mein koi Co-Admin permission active load nahi hui.', style: TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 5),
+                  Text('Loaded permissions: ${_adminPermissions.entries.where((e) => e.value == true).map((e) => e.key).join(', ')}. Super Admin panel mein switches save karke yahan Reload Permissions dabao.', style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                  Align(alignment: Alignment.centerRight, child: TextButton.icon(
+                    onPressed: () async { await _sync(); },
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Reload Permissions'),
+                  )),
+                ]),
+              )),
+            if (_can('voting_view') || _can('matches_view')) const Text('Admin Picks and player results are available from each match card.', style: TextStyle(color: Colors.grey, fontSize: 12)),
+            const Divider(),
+          ],
+          if (isSuperAdmin) ...[
+
+          ],
+          if (isSuperAdmin) Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('ADSTERRA & PROMO SETTINGS', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF59E0B))),
+                const SizedBox(height: 8),
+                TextField(controller: _joinAdUrlController, decoration: const InputDecoration(labelText: 'Join Ad Direct Link (10 sec)')),
+                const SizedBox(height: 8),
+                TextField(controller: _roomAdUrlController, decoration: const InputDecoration(labelText: 'Legacy Room Ad URL (unused)')),
+                const SizedBox(height: 8),
+                TextField(controller: _promoImageUrlController, decoration: const InputDecoration(labelText: 'Promo Image URL')),
+                const SizedBox(height: 8),
+                TextField(controller: _promoClickUrlController, decoration: const InputDecoration(labelText: 'Promo Click URL')),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _adsterraBannerCodeController,
+                  minLines: 4,
+                  maxLines: 8,
+                  keyboardType: TextInputType.multiline,
+                  decoration: const InputDecoration(
+                    labelText: 'Adsterra Banner Code / Key (320×50)',
+                    hintText: 'Paste the complete Adsterra HTML / JavaScript banner code',
+                    border: OutlineInputBorder(),
+                    alignLabelWithHint: true,
+                  ),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Auto Banner Ad ON / OFF'),
+                  subtitle: const Text('Personal promo ON hone par automatic banner hide rahega.'),
+                  value: _autoBannerAdEnabled,
+                  onChanged: (v) => setState(() => _autoBannerAdEnabled = v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Top Promo Banner ON / OFF'),
+                  value: _promoEnabled,
+                  onChanged: (v) => setState(() => _promoEnabled = v),
+                ),
+                ElevatedButton(
+                  onPressed: _saveAdAndPromoConfig,
+                  child: const Text('Save Ad & Promo Settings'),
+                ),
+                const Text('Join button ad link yahin se control hota hai. Custom promo top par aur Adsterra banner bottom par dikhega.', style: TextStyle(fontSize: 11, color: Colors.grey)),
+              ]),
+            ),
+          ),
+          if (isSuperAdmin) ...[
+          Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('ABOUT LINKS & RULES EDITOR', style: TextStyle(color: Color(0xFFF59E0B), fontWeight: FontWeight.bold)), const SizedBox(height: 6), const Text('Har line: Button Name | https://link', style: TextStyle(fontSize: 11, color: Colors.grey)), TextField(controller: _aboutLinksC, minLines: 4, maxLines: 8, decoration: const InputDecoration(labelText: 'Social / Support Links', border: OutlineInputBorder())), const SizedBox(height: 8), TextField(controller: _rulesC, minLines: 4, maxLines: 8, decoration: const InputDecoration(labelText: 'Rules (BGMI Level 30+ etc.)', border: OutlineInputBorder())), ElevatedButton(onPressed: _saveAboutRules, child: const Text('Save About & Rules'))]))),
+          ],
+          const SizedBox(height: 12),
+          const SizedBox(height: 12),
+          if (isSuperAdmin) ...[
+          TextButton.icon(
+            onPressed: _showHistory,
+            icon: const Icon(Icons.history, size: 18, color: Color(0xFFF59E0B)),
+            label: const Text('All Players History', style: TextStyle(color: Color(0xFFF59E0B))),
+          ),
+          ],
+
+    ]),
+]; 
+    // Player app navigation: Matches, Earn, Wallet, Profile.
+    // Admin and chat destinations are intentionally not exposed in this player build.
+    final navPages = [pages[0], _earnPage(), pages[1], pages[2]];
+    return Scaffold(
+      appBar: PreferredSize(preferredSize: const Size.fromHeight(76), child: Container(
+        decoration: const BoxDecoration(color: Color(0xFF0D141F), border: Border(bottom: BorderSide(color: Color(0xFF1D2F45)))),
+        child: SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(14, 8, 10, 8), child: Row(children: [
+          Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: const [
+            Text('SK ESPORTS', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900, letterSpacing: .8)),
+            SizedBox(height: 3), Row(children: [Icon(Icons.verified, color: Color(0xFF10B981), size: 12), SizedBox(width: 4), Text('BGMI  •  LVL 30+ VERIFIED', style: TextStyle(color: Color(0xFF10B981), fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: .5))]),
+          ])),
+          _headerPill(Icons.monetization_on, '$_coins', const Color(0xFFF59E0B)), const SizedBox(width: 6),
+          _headerPill(Icons.account_balance_wallet, '₹$_wallet', const Color(0xFF10B981)),
+          IconButton(icon: const Icon(Icons.notifications_none, color: Color(0xFF94A3B8)), onPressed: _sync, tooltip: 'Refresh'),
+        ]))),
+      )),
+      body: _loading ? const Center(child: CircularProgressIndicator()) : navPages[_tab],
+      bottomNavigationBar: BottomNavigationBar(
+        type: BottomNavigationBarType.fixed,
+        backgroundColor: const Color(0xFF0D141F),
+        elevation: 12,
+        currentIndex: _tab,
+        selectedItemColor: const Color(0xFF10B981),
+        unselectedItemColor: const Color(0xFF64748B),
+        selectedLabelStyle: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800),
+        unselectedLabelStyle: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
+        onTap: (i) => setState(() => _tab = i),
+        items: const [
+          BottomNavigationBarItem(icon: Icon(Icons.gamepad), label: 'Matches'),
+          BottomNavigationBarItem(icon: Icon(Icons.task_alt), label: 'Earn'),
+          BottomNavigationBarItem(icon: Icon(Icons.account_balance_wallet), label: 'Wallet'),
+          BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Profile'),
+        ],
+      ),
+    );
+  }
+
+}
+).hasMatch(newId)){
                     _msg('BGMI Name aur exact 11-digit BGMI ID enter karein.');
                   }else{
                     try{
