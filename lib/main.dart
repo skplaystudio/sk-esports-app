@@ -532,6 +532,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String _superAdminUid = '';
   DateTime _clock = DateTime.now();
   Timer? _matchTicker;
+  Timer? _channelTaskConfigTicker;
   List _matches = [], _txns = [], _deps = [], _withs = [], _users = [], _chatMessages = [], _aboutLinks = [], _matchAccounts = [];
   String _rulesText = 'BGMI Level 30+ ID required.\nRoom ID & Password match se 15 minute pehle milega.\nChat mein abuse, spam aur personal details share na karein.\nEntry fee aur withdrawal ke liye sahi UTR/UPI details dein.';
   final _chatC = TextEditingController(), _aboutLinksC = TextEditingController(), _rulesC = TextEditingController();
@@ -548,11 +549,13 @@ class _HomeScreenState extends State<HomeScreen> {
     _matchTicker = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted) setState(() => _clock = DateTime.now()); });
     _initChannelTaskControllers();
     _sync();
+    _channelTaskConfigTicker = Timer.periodic(const Duration(seconds: 25), (_) => _refreshOfficialTasks());
   }
 
   @override
   void dispose() {
     _matchTicker?.cancel();
+    _channelTaskConfigTicker?.cancel();
     _upiC.dispose(); _qrC.dispose(); _joinAdUrlController.dispose(); _roomAdUrlController.dispose(); _promoImageUrlController.dispose(); _promoClickUrlController.dispose(); _adsterraBannerCodeController.dispose();
     for (final fields in _channelTaskControllers.values) {
       for (final controller in fields.values) { controller.dispose(); }
@@ -714,6 +717,31 @@ class _HomeScreenState extends State<HomeScreen> {
         'enabled': true, 'title': entry.value['title'], 'subtitle': entry.value['subtitle'],
         'url': entry.value['url'], 'coins': int.parse(entry.value['coins']!),
       };
+    }
+  }
+
+  Future<void> _refreshOfficialTasks() async {
+    if (!mounted || _loading) return;
+    try {
+      final configResponse = await http.get(Uri.parse('$kDbUrl/config/channelTasks.json?auth=${widget.token}')).timeout(const Duration(seconds: 10));
+      if (configResponse.statusCode == 200 && configResponse.body != 'null') {
+        final raw = Map<String, dynamic>.from(jsonDecode(configResponse.body) as Map);
+        if (mounted && !isAdmin) setState(() {
+          for (final key in const ['telegram', 'youtube', 'instagram']) {
+            final value = raw[key];
+            if (value is Map) _channelTasks[key] = {...(_channelTasks[key] ?? <String, dynamic>{}), ...Map<String, dynamic>.from(value)};
+          }
+        });
+      }
+      if (!isAdmin) {
+        final claimsResponse = await http.get(Uri.parse('$kDbUrl/userTaskClaims/${widget.uid}.json?auth=${widget.token}')).timeout(const Duration(seconds: 10));
+        if (claimsResponse.statusCode == 200) {
+          final claims = claimsResponse.body == 'null' ? <String, dynamic>{} : Map<String, dynamic>.from(jsonDecode(claimsResponse.body) as Map);
+          if (mounted) setState(() => _channelTaskClaims = claims);
+        }
+      }
+    } catch (_) {
+      // Preserve the last known task state during temporary network failures.
     }
   }
 
@@ -2852,6 +2880,16 @@ class _HomeScreenState extends State<HomeScreen> {
     _roomAdUrl = _roomAdUrlController.text.trim();
     _promoImageUrl = _promoImageUrlController.text.trim();
     _promoClickUrl = _promoClickUrlController.text.trim();
+    for (final key in const ['telegram', 'youtube', 'instagram']) {
+      final fields = _channelTaskControllers[key]!;
+      final title = fields['title']!.text.trim();
+      final url = Uri.tryParse(fields['url']!.text.trim());
+      final coins = int.tryParse(fields['coins']!.text.trim());
+      if (title.isEmpty || url == null || url.scheme != 'https' || url.host.isEmpty || coins == null || coins < 0) {
+        _msg('Official Channel Tasks: title, valid HTTPS URL aur non-negative coin reward check karein.');
+        return;
+      }
+    }
     final data = {
       'joinAdUrl': _joinAdUrl,
       'roomAdUrl': _roomAdUrl,
