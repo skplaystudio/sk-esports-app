@@ -1477,19 +1477,11 @@ class _HomeScreenState extends State<HomeScreen> {
         Row(children: [
           Expanded(child: ElevatedButton(onPressed: _deposit, style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)), child: const Text('Add Money', style: TextStyle(color: Colors.black)))),
           const SizedBox(width: 8),
-          Expanded(child: OutlinedButton(onPressed: () => _openWithdrawScreen('CASH'), child: const Text('Withdraw'))),
+          Expanded(child: OutlinedButton(onPressed: _openWithdrawHub, child: const Text('Withdraw'))),
           const SizedBox(width: 8),
           if (!isAdmin) IconButton(tooltip: 'UPI / QR', onPressed: _deposit, icon: const Icon(Icons.qr_code_2, color: Color(0xFFF59E0B))),
           if (isSuperAdmin) IconButton(tooltip: 'Payment Settings', onPressed: _showPaymentSettingsDialog, icon: const Icon(Icons.settings, color: Color(0xFFF59E0B))),
         ]),
-        const Align(alignment: Alignment.centerLeft, child: Padding(padding: EdgeInsets.only(top: 12, bottom: 7), child: Text('WITHDRAW OPTIONS', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11, letterSpacing: .7, color: Color(0xFFF59E0B))))),
-        SizedBox(height: 144, child: Row(children: [
-          Expanded(child: _withdrawHubTile(Icons.account_balance_wallet, 'Cash Payout', 'UPI / Bank • Custom ₹50+ • No packs', '₹$_wallet', const Color(0xFF10B981), () => _openWithdrawScreen('CASH'))),
-          const SizedBox(width: 7),
-          Expanded(child: _withdrawHubTile(Icons.redeem, 'Redeem Code', 'Google Play • ₹10 / ₹20 / ₹50 / ₹100 / ₹250 / ₹500', '$_coins coins', const Color(0xFFF59E0B), () => _openWithdrawScreen('GOOGLE_PLAY_CODE'))),
-          const SizedBox(width: 7),
-          Expanded(child: _withdrawHubTile(Icons.sports_esports, 'BGMI UC', 'All 9 UC packs • Change ID', 'BGMI ID', const Color(0xFF38BDF8), () => _openWithdrawScreen('BGMI_UC'))),
-        ])),
         if (!isSuperAdmin) Row(children: [
           Expanded(child: _walletMetric('All-time Credits', '₹$credits', Icons.trending_up, const Color(0xFF10B981))),
           const SizedBox(width: 8),
@@ -3439,7 +3431,47 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _withdraw() => _openWithdrawScreen('CASH');
+  void _withdraw() => _openWithdrawHub();
+
+  void _openWithdrawHub() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF0D141F),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(child: Container(width: 42, height: 4, decoration: BoxDecoration(color: const Color(0xFF475569), borderRadius: BorderRadius.circular(8)))),
+              const SizedBox(height: 18),
+              const Text('WITHDRAW OPTIONS', style: TextStyle(color: Color(0xFFF59E0B), fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: .8)),
+              const SizedBox(height: 12),
+              _withdrawHubTile(Icons.account_balance_wallet, 'Cash Payout', 'UPI / Bank • Custom amount • Min ₹50 • No packs', 'Available ₹$_wallet', const Color(0xFF10B981), () {
+                Navigator.pop(sheetContext);
+                _openWithdrawScreen('CASH');
+              }),
+              const SizedBox(height: 10),
+              _withdrawHubTile(Icons.redeem, 'Redeem Code', 'Google Play • ₹10 / ₹20 / ₹50 / ₹100 / ₹250 / ₹500', 'Google Play codes', const Color(0xFFF59E0B), () {
+                Navigator.pop(sheetContext);
+                _openWithdrawScreen('GOOGLE_PLAY_CODE');
+              }),
+              const SizedBox(height: 10),
+              _withdrawHubTile(Icons.sports_esports, 'BGMI UC', 'All 9 UC packs • Change ID', 'BGMI delivery account', const Color(0xFF38BDF8), () {
+                Navigator.pop(sheetContext);
+                _openWithdrawScreen('BGMI_UC');
+              }),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _withdrawHubTile(IconData icon, String title, String subtitle, String balance, Color color, VoidCallback onTap) => Card(
     margin: EdgeInsets.zero,
