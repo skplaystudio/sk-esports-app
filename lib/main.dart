@@ -514,6 +514,10 @@ class _HomeScreenState extends State<HomeScreen> {
   int _earnTab = 0;
   Map<String,dynamic> _adsConfig = {};
   List<Map<String,dynamic>> _youtubeTasks = [];
+  final Map<String, Map<String, TextEditingController>> _channelTaskControllers = {};
+  final Map<String, bool> _channelTaskEnabled = {'telegram': true, 'youtube': true, 'instagram': true};
+  Map<String, Map<String, dynamic>> _channelTasks = {};
+  Map<String, dynamic> _channelTaskClaims = {};
   bool _unityReady = false, _unityInitStarted = false, _unityLoading = false;
   String _unityStatus = 'Unity Ads configuration loading';
   String _matchFilter = 'All';
@@ -542,6 +546,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _matchTicker = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted) setState(() => _clock = DateTime.now()); });
+    _initChannelTaskControllers();
     _sync();
   }
 
@@ -549,6 +554,9 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _matchTicker?.cancel();
     _upiC.dispose(); _qrC.dispose(); _joinAdUrlController.dispose(); _roomAdUrlController.dispose(); _promoImageUrlController.dispose(); _promoClickUrlController.dispose(); _adsterraBannerCodeController.dispose();
+    for (final fields in _channelTaskControllers.values) {
+      for (final controller in fields.values) { controller.dispose(); }
+    }
     _chatC.dispose(); _aboutLinksC.dispose(); _rulesC.dispose();
     super.dispose();
   }
@@ -692,7 +700,82 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Future<void> _showUnityRewarded() async {
+  void _initChannelTaskControllers() {
+    const defaults = <String, Map<String, String>>{
+      'telegram': {'title': 'Join Telegram Community', 'subtitle': 'SK ESPORTS Official', 'url': 'https://t.me/SK_ESPORTSOFFICIAL', 'coins': '25'},
+      'youtube': {'title': 'Subscribe YouTube', 'subtitle': 'SK Sahid YT', 'url': 'https://youtube.com/@sk_sahidyt', 'coins': '25'},
+      'instagram': {'title': 'Follow Instagram', 'subtitle': 'SK Play Studio', 'url': 'https://www.instagram.com/', 'coins': '25'},
+    };
+    for (final entry in defaults.entries) {
+      _channelTaskControllers[entry.key] = {
+        for (final field in entry.value.entries) field.key: TextEditingController(text: field.value),
+      };
+      _channelTasks[entry.key] = {
+        'enabled': true, 'title': entry.value['title'], 'subtitle': entry.value['subtitle'],
+        'url': entry.value['url'], 'coins': int.parse(entry.value['coins']!),
+      };
+    }
+  }
+
+  Future<void> _openOfficialChannelTask(String taskKey) async {
+    final task = _channelTasks[taskKey];
+    if (task == null || task['enabled'] != true) return _msg('This task is currently disabled.');
+    final current = _channelTaskClaims[taskKey] is Map
+        ? Map<String, dynamic>.from(_channelTaskClaims[taskKey]) : <String, dynamic>{};
+    final status = (current['status'] ?? '').toString().toUpperCase();
+    if (status == 'CLAIMED') return _msg('This task is already claimed.');
+    if (status == 'PENDING') return _msg('Your reward is waiting for Unity server verification.');
+    if (status == 'JOINED') {
+      _showUnityRewarded(channelTaskKey: taskKey);
+      return;
+    }
+    final uri = Uri.tryParse((task['url'] ?? '').toString().trim());
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return _msg('Admin has not configured a valid HTTPS task link.');
+    try {
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened) return _msg('Channel link could not be opened. Please try again.');
+      final record = <String, dynamic>{
+        'status': 'JOINED', 'visitedAt': DateTime.now().millisecondsSinceEpoch,
+        'taskTitle': (task['title'] ?? '').toString(),
+      };
+      final res = await http.put(
+        Uri.parse('$kDbUrl/userTaskClaims/${widget.uid}/$taskKey.json?auth=${widget.token}'),
+        headers: {'Content-Type': 'application/json'}, body: jsonEncode(record),
+      ).timeout(const Duration(seconds: 15));
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        return _msg('Link opened, but task state could not be saved (HTTP ${res.statusCode}). Refresh and try again.');
+      }
+      if (mounted) setState(() => _channelTaskClaims[taskKey] = record);
+      _msg('Channel opened. Return here and tap CLAIM after joining/subscribing.');
+    } catch (e) {
+      _msg('Task link open nahi hua: $e');
+    }
+  }
+
+  Future<void> _markChannelTaskPending(String taskKey) async {
+    final current = _channelTaskClaims[taskKey] is Map
+        ? Map<String, dynamic>.from(_channelTaskClaims[taskKey]) : <String, dynamic>{};
+    if ((current['status'] ?? '').toString().toUpperCase() != 'JOINED') {
+      return _msg('Task already submitted or claimed. Refresh to check its status.');
+    }
+    final claimId = '${widget.uid}_${taskKey}_${DateTime.now().microsecondsSinceEpoch}';
+    final res = await http.patch(
+      Uri.parse('$kDbUrl/userTaskClaims/${widget.uid}/$taskKey.json?auth=${widget.token}'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'status': 'PENDING', 'claimId': claimId,
+        'adCompletedAt': DateTime.now().millisecondsSinceEpoch,
+        'rewardCoins': _num(_channelTasks[taskKey]?['coins']),
+      }),
+    ).timeout(const Duration(seconds: 15));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      return _msg('Ad complete hua, lekin verification request save nahi hui (HTTP ${res.statusCode}). Coins credit nahi hue; support se contact karein.');
+    }
+    if (mounted) setState(() => _channelTaskClaims[taskKey] = {...current, 'status': 'PENDING', 'claimId': claimId});
+    _msg('Ad completed. Unity server verification pending hai; verified hone par coins credit honge.');
+  }
+
+  Future<void> _showUnityRewarded({String? channelTaskKey}) async {
     final placement = (_adsConfig['rewardedPlacementId'] ?? '').toString().trim();
     if (_adsConfig['rewardedEnabled'] != true || placement.isEmpty) return _msg('Rewarded Ads disabled or Placement ID missing.');
     if (!_unityReady) return _msg(_unityStatus);
@@ -704,12 +787,16 @@ class _HomeScreenState extends State<HomeScreen> {
         if (!mounted) return;
         UnityAds.showVideoAd(
           placementId: loaded,
-          onSkipped: (_) { if (mounted) setState(() { _unityLoading = false; _unityStatus = 'Ad skipped • no reward'; }); },
+          onSkipped: (_) { if (mounted) { setState(() { _unityLoading = false; _unityStatus = 'Ad skipped • no reward'; }); _msg('Ad skipped. No coins awarded. Tap CLAIM to try again.'); } },
           onComplete: (_) {
             if (mounted) setState(() { _unityLoading = false; _unityStatus = 'Ad completed • server verification pending'; });
-            if (mounted) _msg('Ad completed. Wallet credit is locked until server-side verification is configured.');
+            if (channelTaskKey != null) {
+              _markChannelTaskPending(channelTaskKey);
+            } else if (mounted) {
+              _msg('Ad completed. Wallet credit is locked until Unity server-side verification is configured.');
+            }
           },
-          onFailed: (_, error, message) { if (mounted) setState(() { _unityLoading = false; _unityStatus = 'Ad failed'; }); },
+          onFailed: (_, error, message) { if (mounted) { setState(() { _unityLoading = false; _unityStatus = 'Ad failed'; }); _msg('Ad failed. No coins awarded; you can retry.'); } },
         );
       },
       onFailed: (_, error, message) { if (mounted) setState(() { _unityLoading = false; _unityStatus = 'Ad load failed'; }); },
@@ -904,11 +991,35 @@ class _HomeScreenState extends State<HomeScreen> {
         final cfg = jsonDecode(cfgRes.body);
         _adsConfig = cfg['ads'] is Map ? Map<String,dynamic>.from(cfg['ads']) : <String,dynamic>{};
         _youtubeTasks = cfg['youtubeTasks'] is List ? (cfg['youtubeTasks'] as List).whereType<Map>().map((x)=>Map<String,dynamic>.from(x)).where((x)=>x['enabled']==true).toList() : <Map<String,dynamic>>[];
+        final rawChannelTasks = cfg['channelTasks'] is Map ? Map<String, dynamic>.from(cfg['channelTasks']) : <String, dynamic>{};
+        for (final key in const ['telegram', 'youtube', 'instagram']) {
+          final raw = rawChannelTasks[key] is Map ? Map<String, dynamic>.from(rawChannelTasks[key]) : <String, dynamic>{};
+          final merged = <String, dynamic>{...(_channelTasks[key] ?? <String, dynamic>{}), ...raw};
+          _channelTasks[key] = merged;
+          _channelTaskEnabled[key] = merged['enabled'] == true;
+          final controllers = _channelTaskControllers[key];
+          if (controllers != null) {
+            controllers['title']!.text = (merged['title'] ?? '').toString();
+            controllers['subtitle']!.text = (merged['subtitle'] ?? '').toString();
+            controllers['url']!.text = (merged['url'] ?? '').toString();
+            controllers['coins']!.text = (merged['coins'] ?? 25).toString();
+          }
+        }
         _initializeUnityAds();
         _aboutLinks = cfg['aboutLinks'] is List ? List.from(cfg['aboutLinks']) : [{'label':'Support DM','url':'https://t.me/SK_EsportsSupport'},{'label':'Official Telegram','url':'https://t.me/SK_ESPORTSOFFICIAL'},{'label':'YouTube - SK Sahid YT','url':'https://youtube.com/@sk_sahidyt'},{'label':'Instagram','url':'https://www.instagram.com/'}];
         _rulesText = cfg['rulesText']?.toString() ?? _rulesText;
       } else if (_aboutLinks.isEmpty) {
         _aboutLinks = [{'label':'Support DM','url':'https://t.me/SK_EsportsSupport'},{'label':'Official Telegram','url':'https://t.me/SK_ESPORTSOFFICIAL'},{'label':'YouTube - SK Sahid YT','url':'https://youtube.com/@sk_sahidyt'},{'label':'Instagram','url':'https://www.instagram.com/'}];
+      }
+      if (!isAdmin) {
+        final claimsRes = await http.get(Uri.parse('$kDbUrl/userTaskClaims/${widget.uid}.json?auth=${sessionToken}')).timeout(const Duration(seconds: 15));
+        if (claimsRes.statusCode == 200 && claimsRes.body != 'null') {
+          _channelTaskClaims = Map<String, dynamic>.from(jsonDecode(claimsRes.body) as Map);
+        } else if (claimsRes.statusCode == 200) {
+          _channelTaskClaims = {};
+        } else {
+          throw Exception('Official task status read failed (HTTP ${claimsRes.statusCode}).');
+        }
       }
       _aboutLinksC.text = _aboutLinks.map((e) => e['label'].toString() + ' | ' + e['url'].toString()).join('\n');
       _rulesC.text = _rulesText;
@@ -1358,21 +1469,31 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _earnPage() {
     const tabs = ['Tasks', 'Watch & Earn', 'YouTube Video'];
-    final official = <Map<String,String>>[
-      {'title':'Join Telegram Community','subtitle':'SK ESPORTS Official','url':'https://t.me/SK_ESPORTSOFFICIAL'},
-      {'title':'Subscribe YouTube','subtitle':'SK Sahid YT','url':'https://youtube.com/@sk_sahidyt'},
-      {'title':'Follow Instagram','subtitle':'SK Sahid YT 07','url':'https://www.instagram.com/'},
-    ];
-    Widget officialCard(Map<String,String> task) => Container(
-      margin: const EdgeInsets.only(bottom:10),
-      decoration: BoxDecoration(color:const Color(0xFF0D141F),border:Border.all(color:const Color(0xFF1D2F45)),borderRadius:BorderRadius.circular(14)),
-      child: ListTile(
-        leading: const CircleAvatar(backgroundColor:Color(0x1A56C9F5),child:Icon(Icons.task_alt,color:Color(0xFF38BDF8))),
-        title:Text(task['title']!,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
-        subtitle:Text(task['subtitle']!,style:const TextStyle(color:Color(0xFF94A3B8),fontSize:11)),
-        trailing:TextButton(onPressed:() async {await launchUrl(Uri.parse(task['url']!),mode:LaunchMode.externalApplication);},child:const Text('OPEN')),
-      ),
-    );
+    final official = const ['telegram', 'youtube', 'instagram'];
+    Widget officialCard(String taskKey) {
+      final task = _channelTasks[taskKey] ?? <String, dynamic>{};
+      final state = _channelTaskClaims[taskKey] is Map ? Map<String, dynamic>.from(_channelTaskClaims[taskKey]) : <String, dynamic>{};
+      final status = (state['status'] ?? '').toString().toUpperCase();
+      final enabled = task['enabled'] == true;
+      final claimed = status == 'CLAIMED';
+      final pending = status == 'PENDING';
+      final joined = status == 'JOINED';
+      final actionLabel = claimed ? 'CLAIMED' : pending ? 'VERIFYING' : joined ? 'CLAIM' : 'JOIN';
+      return Container(
+        margin: const EdgeInsets.only(bottom:10),
+        decoration: BoxDecoration(color:const Color(0xFF0D141F),border:Border.all(color:const Color(0xFF1D2F45)),borderRadius:BorderRadius.circular(14)),
+        child: ListTile(
+          leading: const CircleAvatar(backgroundColor:Color(0x1A56C9F5),child:Icon(Icons.task_alt,color:Color(0xFF38BDF8))),
+          title:Text((task['title'] ?? taskKey).toString(),style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
+          subtitle:Text('${task['subtitle'] ?? ''} • +${_num(task['coins'])} Coins',style:const TextStyle(color:Color(0xFF94A3B8),fontSize:11)),
+          trailing: ElevatedButton(
+            onPressed: !enabled || claimed || pending ? null : () => _openOfficialChannelTask(taskKey),
+            style: ElevatedButton.styleFrom(backgroundColor: claimed ? const Color(0xFF334155) : const Color(0xFF10B981), foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(horizontal: 13)),
+            child: Text(actionLabel, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 11)),
+          ),
+        ),
+      );
+    }
     final cap = _num(_adsConfig['dailyCap']) > 0 ? _num(_adsConfig['dailyCap']) : 20;
     final cooldown = _num(_adsConfig['cooldownSeconds']) > 0 ? _num(_adsConfig['cooldownSeconds']) : 5;
     final offers = _adsConfig['offerwallTasks'] is List ? (_adsConfig['offerwallTasks'] as List).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).where((e)=>e['enabled']==true).toList() : <Map<String,dynamic>>[];
@@ -1407,7 +1528,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ])),
         const SizedBox(height:14),
         const Text('OFFICIAL CHANNEL TASKS',style:TextStyle(color:Color(0xFF38BDF8),fontWeight:FontWeight.w900,letterSpacing:.6)),
-        const SizedBox(height:9),...official.map(officialCard),
+        const SizedBox(height:9),...official.where((key) => _channelTasks[key]?['enabled'] == true).map(officialCard),
         const SizedBox(height:8),
         const Text('OFFERWALL & SURVEYS',style:TextStyle(color:Color(0xFF38BDF8),fontWeight:FontWeight.w900)),
         const SizedBox(height:8),
@@ -2739,11 +2860,21 @@ class _HomeScreenState extends State<HomeScreen> {
       'promoEnabled': _promoEnabled,
       'adsterraBannerCode': _adsterraBannerCodeController.text.trim(),
       'autoBannerAdEnabled': _autoBannerAdEnabled,
+      'channelTasks': {
+        for (final key in const ['telegram', 'youtube', 'instagram'])
+          key: {
+            'enabled': _channelTaskEnabled[key] == true,
+            'title': _channelTaskControllers[key]!['title']!.text.trim(),
+            'subtitle': _channelTaskControllers[key]!['subtitle']!.text.trim(),
+            'url': _channelTaskControllers[key]!['url']!.text.trim(),
+            'coins': int.tryParse(_channelTaskControllers[key]!['coins']!.text.trim()) ?? 0,
+          },
+      },
     };
     _adsterraBannerCode = _adsterraBannerCodeController.text.trim();
     final res = await http.patch(Uri.parse('$kDbUrl/config.json?auth=${widget.token}'), body: jsonEncode(data));
     if (res.statusCode >= 200 && res.statusCode < 300) {
-      _msg('Join/Room Ads aur Promo settings saved!');
+      _msg('Ad, Promo aur Official Channel Task settings saved!');
       if (mounted) setState(() {});
     } else {
       _msg('Settings save nahi hui. Firebase permission check karein.');
@@ -4428,6 +4559,34 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('OFFICIAL CHANNEL TASKS', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF38BDF8))),
+                const SizedBox(height: 8),
+                ...const [
+                  {'key': 'telegram', 'label': 'Telegram'},
+                  {'key': 'youtube', 'label': 'YouTube'},
+                  {'key': 'instagram', 'label': 'Instagram'},
+                ].map((item) {
+                  final key = item['key']!;
+                  final fields = _channelTaskControllers[key]!;
+                  return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('${item['label']} Task ON / OFF'),
+                      value: _channelTaskEnabled[key] == true,
+                      onChanged: (value) => setState(() => _channelTaskEnabled[key] = value),
+                    ),
+                    TextField(controller: fields['title'], decoration: InputDecoration(labelText: '${item['label']} Task Title')),
+                    const SizedBox(height: 6),
+                    TextField(controller: fields['subtitle'], decoration: const InputDecoration(labelText: 'Subtitle')),
+                    const SizedBox(height: 6),
+                    TextField(controller: fields['url'], keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'HTTPS Task URL')),
+                    const SizedBox(height: 6),
+                    TextField(controller: fields['coins'], keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Reward Coins')),
+                    const Divider(height: 18),
+                  ]);
+                }),
+                const Text('Coins credit only after Unity server-side verification. Client ad completion alone never adds coins.', style: TextStyle(fontSize: 11, color: Colors.orangeAccent)),
+                const SizedBox(height: 12),
                 const Text('ADSTERRA & PROMO SETTINGS', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF59E0B))),
                 const SizedBox(height: 8),
                 TextField(controller: _joinAdUrlController, decoration: const InputDecoration(labelText: 'Join Ad Direct Link (10 sec)')),
