@@ -32,10 +32,10 @@ jobs:
           s = gradle.read_text(encoding="utf-8")
           if gradle.suffix == ".kts":
               import re
-              s, count = re.subn(r'(?m)^(\\s*compileSdk\\s*=\\s*)\\d+', r'\\g<1>35', s, count=1)
+              s, count = re.subn(r'(?m)^(\s*compileSdk\s*=\s*)\\d+', r'\g<1>35', s, count=1)
           else:
               import re
-              s, count = re.subn(r'(?m)^(\\s*compileSdk\\s+)\\d+', r'\\g<1>35', s, count=1)
+              s, count = re.subn(r'(?m)^(\s*compileSdk\s+)\\d+', r'\g<1>35', s, count=1)
           if count != 1:
               raise SystemExit("Could not safely set compileSdk to 35")
           gradle.write_text(s, encoding="utf-8")
