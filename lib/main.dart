@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:unity_ads_plugin/unity_ads_plugin.dart';
+import 'package:share_plus/share_plus.dart';
 
 
 const String kApiKey = 'AIzaSyDdXPfU6_RkgFXyq58nUeEFIQI3JI_nVf0';
@@ -518,6 +519,9 @@ class _HomeScreenState extends State<HomeScreen> {
   String _watchAndEarnDateKey = '';
   final _watchCapController = TextEditingController(text: '10');
   final _freeScrimRequiredController = TextEditingController(text: '3');
+  final _referralBonusController = TextEditingController(text: '250');
+  int _referralBonusCoins = 250;
+  List<Map<String, dynamic>> _referredPlayers = [];
   List<Map<String,dynamic>> _youtubeTasks = [];
   final Map<String, Map<String, TextEditingController>> _channelTaskControllers = {};
   final Map<String, bool> _channelTaskEnabled = {'telegram': true, 'youtube': true, 'instagram': true};
@@ -565,6 +569,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _upiC.dispose(); _qrC.dispose(); _joinAdUrlController.dispose(); _roomAdUrlController.dispose(); _promoImageUrlController.dispose(); _promoClickUrlController.dispose(); _adsterraBannerCodeController.dispose();
     _watchCapController.dispose();
     _freeScrimRequiredController.dispose();
+    _referralBonusController.dispose();
     for (final fields in _channelTaskControllers.values) {
       for (final controller in fields.values) { controller.dispose(); }
     }
@@ -1092,6 +1097,11 @@ class _HomeScreenState extends State<HomeScreen> {
             : <String, dynamic>{'watchAndEarnDailyCap': 10, 'freeScrimAdsRequired': 3, 'taskClaimAdsUnlimited': true};
         _watchCapController.text = _num(_adLimits['watchAndEarnDailyCap']).toInt().toString();
         _freeScrimRequiredController.text = _num(_adLimits['freeScrimAdsRequired']).toInt().toString();
+        final referralConfigRes = await http.get(Uri.parse('$kDbUrl/appConfig/referral/bonusCoins.json?auth=${sessionToken}')).timeout(const Duration(seconds: 12));
+        if (referralConfigRes.statusCode == 200 && referralConfigRes.body != 'null') {
+          _referralBonusCoins = int.tryParse(referralConfigRes.body.replaceAll('"', '').trim()) ?? 250;
+          _referralBonusController.text = _referralBonusCoins.toString();
+        }
         _youtubeTasks = cfg['youtubeTasks'] is List ? (cfg['youtubeTasks'] as List).whereType<Map>().map((x)=>Map<String,dynamic>.from(x)).where((x)=>x['enabled']==true).toList() : <Map<String,dynamic>>[];
         final rawChannelTasks = cfg['channelTasks'] is Map ? Map<String, dynamic>.from(cfg['channelTasks']) : <String, dynamic>{};
         for (final key in const ['telegram', 'youtube', 'instagram']) {
@@ -1114,6 +1124,23 @@ class _HomeScreenState extends State<HomeScreen> {
         _aboutLinks = [{'label':'Support DM','url':'https://t.me/SK_EsportsSupport'},{'label':'Official Telegram','url':'https://t.me/SK_ESPORTSOFFICIAL'},{'label':'YouTube - SK Sahid YT','url':'https://youtube.com/@sk_sahidyt'},{'label':'Instagram','url':'https://www.instagram.com/'}];
       }
       if (!isAdmin) {
+        final referralsRes = await http.get(Uri.parse('$kDbUrl/referrals/${widget.uid}.json?auth=${sessionToken}')).timeout(const Duration(seconds: 15));
+        if (referralsRes.statusCode != 200) throw Exception('Referral history read failed (HTTP ${referralsRes.statusCode}).');
+        final referralRows = <Map<String, dynamic>>[];
+        if (referralsRes.body != 'null') {
+          final rawReferrals = jsonDecode(referralsRes.body);
+          if (rawReferrals is Map) {
+            rawReferrals.forEach((key, value) {
+              if (value is Map) referralRows.add(<String, dynamic>{...Map<String, dynamic>.from(value), 'id': key.toString()});
+            });
+          } else if (rawReferrals is List) {
+            for (var i = 0; i < rawReferrals.length; i++) {
+              final value = rawReferrals[i];
+              if (value is Map) referralRows.add(<String, dynamic>{...Map<String, dynamic>.from(value), 'id': i.toString()});
+            }
+          }
+        }
+        _referredPlayers = referralRows;
         final rewardDayKey = _currentRewardDayKey();
         final watchCountRes = await http.get(Uri.parse('$kDbUrl/watchAndEarnProgress/${widget.uid}/$rewardDayKey.json?auth=${sessionToken}')).timeout(const Duration(seconds: 12));
         if (watchCountRes.statusCode == 200) {
@@ -1576,7 +1603,7 @@ class _HomeScreenState extends State<HomeScreen> {
   );
 
   Widget _earnPage() {
-    const tabs = ['Tasks', 'Watch & Earn', 'YouTube Video'];
+    const tabs = ['Tasks', 'Watch & Earn', 'YouTube Video', 'Invite'];
     final official = const ['telegram', 'youtube', 'instagram'];
     Widget officialCard(String taskKey) {
       final task = _channelTasks[taskKey] ?? <String, dynamic>{};
@@ -1656,15 +1683,156 @@ class _HomeScreenState extends State<HomeScreen> {
           if (kDebugMode) Text('Cooldown: ${cooldown.toInt()}s • Cooldown: ${cooldown.toInt()}s • Game ID: 800451347 • ${_unityStatus}',style:const TextStyle(color:Color(0xFF94A3B8),fontSize:10)),
 
         ])),
-      ] else ...[
+      ] else if (_earnTab == 2) ...[
         if(_youtubeTasks.isEmpty) const Text('No active YouTube video tasks. Admin can publish a daily video in Links & Ads.',style:TextStyle(color:Color(0xFF94A3B8)))
         else ..._youtubeTasks.map((task)=>Container(margin:const EdgeInsets.only(bottom:9),decoration:BoxDecoration(color:const Color(0xFF0D141F),borderRadius:BorderRadius.circular(14),border:Border.all(color:const Color(0xFF1D2F45))),child:ListTile(
           leading:const Icon(Icons.smart_display,color:Color(0xFFFF5252),size:30),title:Text((task['title']??'Daily Video').toString(),style:const TextStyle(color:Colors.white)),
           subtitle:Text('Reward: ${_num(task["rewardCoins"])} coins',style:const TextStyle(color:Color(0xFF94A3B8),fontSize:11)),
           trailing:TextButton(onPressed:() async{final uri=Uri.tryParse((task['url']??'').toString());if(uri!=null&&uri.scheme=='https')await launchUrl(uri,mode:LaunchMode.externalApplication);},child:const Text('WATCH')),
         ))),
+
+      ] else ...[
+        _invitePage(),
+      ],
       ],
     ]);
+  }
+
+  String _referralDate(dynamic value) {
+    DateTime? date;
+    if (value is num) date = DateTime.fromMillisecondsSinceEpoch(value.toInt());
+    if (date == null && value != null) date = DateTime.tryParse(value.toString());
+    if (date == null) return 'Date unavailable';
+    return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+  }
+
+  bool _referralCredited(Map<String, dynamic> row) {
+    final status = (row['status'] ?? row['bonusStatus'] ?? '').toString().toUpperCase();
+    return row['credited'] == true || row['bonusCredited'] == true || status == 'CREDITED' || status == 'BONUS_CREDITED';
+  }
+
+  Future<void> _showReferralHistory() async {
+    final rows = List<Map<String, dynamic>>.from(_referredPlayers);
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF0D141F),
+        title: Text('Referral History (${rows.length})', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
+        content: SizedBox(
+          width: double.maxFinite, height: 420,
+          child: rows.isEmpty
+              ? const Center(child: Text('Abhi koi referred player nahi hai.', style: TextStyle(color: Color(0xFF94A3B8))))
+              : ListView.builder(
+                  itemCount: rows.length,
+                  itemBuilder: (_, i) {
+                    final row = rows[i];
+                    final done = _referralCredited(row);
+                    final name = (row['ign'] ?? row['playerName'] ?? row['name'] ?? row['handle'] ?? 'Player').toString();
+                    return ListTile(
+                      dense: true,
+                      title: Text(name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                      subtitle: Text('Joined: ${_referralDate(row['joinedAt'] ?? row['createdAt'] ?? row['timestamp'])}', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11)),
+                      trailing: Text(done ? 'Credited +$_referralBonusCoins Coins' : 'Pending',
+                        style: TextStyle(color: done ? const Color(0xFF10B981) : const Color(0xFFF59E0B), fontSize: 10, fontWeight: FontWeight.w800)),
+                    );
+                  },
+                ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+      ),
+    );
+  }
+
+  Future<void> _shareInvite() async {
+    const inviteUrl = 'https://skesports.app/invite?code=SKSAHID';
+    await Share.share('Join SK ESPORTS with my invite code SKSAHID: $inviteUrl');
+  }
+
+  Widget _invitePage() {
+    const inviteUrl = 'https://skesports.app/invite?code=SKSAHID';
+    final creditedCount = _referredPlayers.where(_referralCredited).length;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 90),
+      children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF103B36), Color(0xFF0D1B22), Color(0xFF0D141F)]),
+            borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0xFF1D5A50)),
+          ),
+          child: Column(children: [
+            SizedBox(height: 104, child: Stack(alignment: Alignment.center, children: [
+              Container(width: 82, height: 66, decoration: BoxDecoration(color: const Color(0xFF174B42), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF2A806E), width: 1.4))),
+              const Icon(Icons.mark_email_unread_rounded, color: Color(0xFFB9F3E3), size: 54),
+              const Positioned(right: 62, top: 8, child: Icon(Icons.stars_rounded, color: Color(0xFFF5C451), size: 26)),
+              const Positioned(right: 45, bottom: 5, child: CircleAvatar(radius: 15, backgroundColor: Color(0xFFF59E0B), child: Icon(Icons.monetization_on, color: Color(0xFF17212A), size: 19))),
+              const Positioned(left: 58, bottom: 7, child: Icon(Icons.auto_awesome, color: Color(0xFF6EE7C8), size: 20)),
+            ])),
+            const SizedBox(height: 8),
+            const Text('Invite Friends and Get Coins', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            Text('When your friend earns their first coin, you will get $_referralBonusCoins coins.',
+              textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFB8C9D2), fontSize: 12, height: 1.45)),
+          ]),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: const Color(0xFF0D141F), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF1D2F45))),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('INVITATION LINK', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: .8)),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13), decoration: BoxDecoration(color: const Color(0xFF131E2E), borderRadius: BorderRadius.circular(10)), child: const Text(inviteUrl, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white, fontSize: 11)))),
+              const SizedBox(width: 8),
+              ElevatedButton.icon(onPressed: () async { await Clipboard.setData(const ClipboardData(text: inviteUrl)); if (mounted) _msg('Invitation link copied!'); },
+                icon: const Icon(Icons.copy, size: 14), label: const Text('Copy'),
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981), foregroundColor: const Color(0xFF06251D), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13))),
+            ]),
+            const SizedBox(height: 12),
+            Center(child: Container(padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8), decoration: BoxDecoration(color: const Color(0xFF123B35), borderRadius: BorderRadius.circular(30), border: Border.all(color: const Color(0xFF247A68))), child: const Text('Your Code: SKSAHID', style: TextStyle(color: Color(0xFF6EE7C8), fontWeight: FontWeight.w900, letterSpacing: .5)))),
+          ]),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: _showReferralHistory, icon: const Icon(Icons.history_rounded), label: const Text('Referral History'),
+          style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFF6EE7C8), side: const BorderSide(color: Color(0xFF246B5B)), padding: const EdgeInsets.symmetric(vertical: 14)))),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: const Color(0xFF0D141F), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF1D2F45))),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Expanded(child: Text('Referred Players', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15))),
+              Text('${_referredPlayers.length} players', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
+            ]),
+            const SizedBox(height: 8),
+            if (_referredPlayers.isEmpty)
+              const Padding(padding: EdgeInsets.symmetric(vertical: 20), child: Center(child: Text('Your invited friends will appear here.', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12))))
+            else ..._referredPlayers.map((row) {
+              final done = _referralCredited(row);
+              final name = (row['ign'] ?? row['playerName'] ?? row['name'] ?? row['handle'] ?? 'Player').toString();
+              return Container(
+                margin: const EdgeInsets.only(top: 7), padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                decoration: BoxDecoration(color: const Color(0xFF131E2E), borderRadius: BorderRadius.circular(11)),
+                child: Row(children: [
+                  const CircleAvatar(radius: 17, backgroundColor: Color(0xFF16443B), child: Icon(Icons.person, color: Color(0xFF6EE7C8), size: 18)),
+                  const SizedBox(width: 9),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
+                    const SizedBox(height: 3),
+                    Text('Joined: ${_referralDate(row['joinedAt'] ?? row['createdAt'] ?? row['timestamp'])}', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
+                  ])),
+                  Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5), decoration: BoxDecoration(color: (done ? const Color(0xFF10B981) : const Color(0xFFF59E0B)).withOpacity(.13), borderRadius: BorderRadius.circular(20)),
+                    child: Text(done ? 'Credited +$_referralBonusCoins Coins' : 'Pending', style: TextStyle(color: done ? const Color(0xFF10B981) : const Color(0xFFF59E0B), fontSize: 9, fontWeight: FontWeight.w900))),
+                ]),
+              );
+            }),
+          ]),
+        ),
+        const SizedBox(height: 12),
+        Text('$creditedCount friends credited • $_referralBonusCoins coins per eligible referral', style: const TextStyle(color: Color(0xFF64748B), fontSize: 10), textAlign: TextAlign.center),
+      ],
+    );
   }
 
   Widget _walletPage() {
@@ -2963,6 +3131,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _roomAdUrl = _roomAdUrlController.text.trim();
     _promoImageUrl = _promoImageUrlController.text.trim();
     _promoClickUrl = _promoClickUrlController.text.trim();
+    final referralBonus = int.tryParse(_referralBonusController.text.trim());
+    if (referralBonus == null || referralBonus < 0 || referralBonus > 1000000) { _msg('Referral bonus 0 se 1,000,000 coins ke beech hona chahiye.'); return; }
     final watchCap = int.tryParse(_watchCapController.text.trim());
     final freeRequired = int.tryParse(_freeScrimRequiredController.text.trim());
     if (watchCap == null || watchCap < 1 || watchCap > 1000 || freeRequired == null || freeRequired < 1 || freeRequired > 20) {
@@ -3006,7 +3176,16 @@ class _HomeScreenState extends State<HomeScreen> {
     _adsterraBannerCode = _adsterraBannerCodeController.text.trim();
     final res = await http.patch(Uri.parse('$kDbUrl/config.json?auth=${widget.token}'), body: jsonEncode(data));
     if (res.statusCode >= 200 && res.statusCode < 300) {
-      _msg('Ad, Promo aur Official Channel Task settings saved!');
+      final referralSave = await http.patch(
+        Uri.parse('$kDbUrl/appConfig/referral.json?auth=${widget.token}'),
+        body: jsonEncode({'bonusCoins': referralBonus}),
+      );
+      if (referralSave.statusCode < 200 || referralSave.statusCode >= 300) {
+        _msg('Main settings saved, lekin referral bonus save nahi hua (HTTP ${referralSave.statusCode}).');
+        return;
+      }
+      _referralBonusCoins = referralBonus;
+      _msg('Ad, Promo, Referral Bonus aur Official Channel Task settings saved!');
       if (mounted) setState(() {});
     } else {
       _msg('Settings save nahi hui. Firebase permission check karein.');
@@ -4693,6 +4872,10 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('REFERRAL BONUS SETTINGS', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF59E0B))),
+                const SizedBox(height: 8),
+                TextField(controller: _referralBonusController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Invite bonus coins (first coin earned by referred friend)')),
+                const SizedBox(height: 12),
                 const Text('REWARDED AD LIMITS', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF59E0B))),
                 const SizedBox(height: 8),
                 TextField(controller: _watchCapController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Watch & Earn daily cap (reset 5:00 AM IST)')),
@@ -4804,6 +4987,9 @@ class _HomeScreenState extends State<HomeScreen> {
         ]))),
       )),
       body: _loading ? const Center(child: CircularProgressIndicator()) : navPages[_tab],
+      floatingActionButton: !_loading && _tab == 1 && _earnTab == 3
+          ? FloatingActionButton.extended(onPressed: _shareInvite, backgroundColor: const Color(0xFF10B981), foregroundColor: const Color(0xFF06251D), icon: const Icon(Icons.ios_share_rounded), label: const Text('Invite Friends', style: TextStyle(fontWeight: FontWeight.w900)))
+          : null,
       bottomNavigationBar: BottomNavigationBar(
         type: BottomNavigationBarType.fixed,
         backgroundColor: const Color(0xFF0D141F),
