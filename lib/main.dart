@@ -513,6 +513,11 @@ class _HomeScreenState extends State<HomeScreen> {
   int _tab = 0, _wallet = 0, _coins = 0;
   int _earnTab = 0;
   Map<String,dynamic> _adsConfig = {};
+  Map<String, dynamic> _adLimits = {'watchAndEarnDailyCap': 10, 'freeScrimAdsRequired': 3, 'taskClaimAdsUnlimited': true};
+  int _watchAndEarnCompletedToday = 0;
+  String _watchAndEarnDateKey = '';
+  final _watchCapController = TextEditingController(text: '10');
+  final _freeScrimRequiredController = TextEditingController(text: '3');
   List<Map<String,dynamic>> _youtubeTasks = [];
   final Map<String, Map<String, TextEditingController>> _channelTaskControllers = {};
   final Map<String, bool> _channelTaskEnabled = {'telegram': true, 'youtube': true, 'instagram': true};
@@ -548,6 +553,7 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _matchTicker = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted) setState(() => _clock = DateTime.now()); });
     _initChannelTaskControllers();
+    _watchAndEarnDateKey = _currentRewardDayKey();
     _sync();
     _channelTaskConfigTicker = Timer.periodic(const Duration(seconds: 25), (_) => _refreshOfficialTasks());
   }
@@ -557,6 +563,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _matchTicker?.cancel();
     _channelTaskConfigTicker?.cancel();
     _upiC.dispose(); _qrC.dispose(); _joinAdUrlController.dispose(); _roomAdUrlController.dispose(); _promoImageUrlController.dispose(); _promoClickUrlController.dispose(); _adsterraBannerCodeController.dispose();
+    _watchCapController.dispose();
+    _freeScrimRequiredController.dispose();
     for (final fields in _channelTaskControllers.values) {
       for (final controller in fields.values) { controller.dispose(); }
     }
@@ -803,11 +811,68 @@ class _HomeScreenState extends State<HomeScreen> {
     _msg('Ad completed. Unity server verification pending hai; verified hone par coins credit honge.');
   }
 
-  Future<void> _showUnityRewarded({String? channelTaskKey}) async {
+  String _currentRewardDayKey() {
+    final rewardDay = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30)).subtract(const Duration(hours: 5));
+    return '${rewardDay.year.toString().padLeft(4, '0')}${rewardDay.month.toString().padLeft(2, '0')}${rewardDay.day.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _recordWatchAndEarnAd() async {
+    final dayKey = _currentRewardDayKey();
+    final cap = _num(_adLimits['watchAndEarnDailyCap']).toInt().clamp(1, 1000);
+    try {
+      final uri = Uri.parse('$kDbUrl/watchAndEarnProgress/${widget.uid}/$dayKey.json?auth=${widget.token}');
+      final read = await http.get(uri).timeout(const Duration(seconds: 12));
+      if (read.statusCode != 200) throw Exception('Counter read failed HTTP ${read.statusCode}');
+      final latestCount = read.body == 'null' ? 0 : int.tryParse(read.body) ?? 0;
+      if (latestCount >= cap) return _msg('Aaj Watch & Earn ki daily limit complete ho gayi hai. Reset 5:00 AM IST par hoga.');
+      final next = latestCount + 1;
+      final write = await http.put(uri, body: jsonEncode(next)).timeout(const Duration(seconds: 12));
+      if (write.statusCode < 200 || write.statusCode >= 300) throw Exception('Counter save failed HTTP ${write.statusCode}');
+      if (mounted) setState(() { _watchAndEarnDateKey = dayKey; _watchAndEarnCompletedToday = next; });
+      _msg('Watch & Earn progress: $next/$cap. Wallet reward locked until Unity server verification.');
+    } catch (e) { _msg('Watch & Earn counter save nahi hua: $e'); }
+  }
+
+  Future<void> _recordFreeScrimAd(Map match) async {
+    final matchId = (match['id'] ?? '').toString();
+    if (matchId.isEmpty) return _msg('Scrim ID missing.');
+    if (match['players'] is Map && (match['players'] as Map).containsKey(widget.uid)) return _msg('Aap is scrim mein pehle se joined hain.');
+    final required = _num(_adLimits['freeScrimAdsRequired']).toInt().clamp(1, 20);
+    try {
+      final uri = Uri.parse('$kDbUrl/scrimAdProgress/${widget.uid}/$matchId.json?auth=${widget.token}');
+      final read = await http.get(uri).timeout(const Duration(seconds: 12));
+      if (read.statusCode != 200) throw Exception('Scrim progress read failed HTTP ${read.statusCode}');
+      final current = read.body == 'null' ? 0 : int.tryParse(read.body) ?? 0;
+      if (current >= required) return _join(match);
+      final next = current + 1;
+      final write = await http.put(uri, body: jsonEncode(next)).timeout(const Duration(seconds: 12));
+      if (write.statusCode < 200 || write.statusCode >= 300) throw Exception('Scrim progress save failed HTTP ${write.statusCode}');
+      if (mounted) setState(() {});
+      if (next >= required) { _msg('Free Scrim: $next/$required ads completed. Join form opening...'); await _join(match); }
+      else { _msg('Free Scrim progress: $next/$required ads completed. Watch ${required - next} more.'); }
+    } catch (e) { _msg('Scrim ad progress save nahi hua: $e'); }
+  }
+
+  Future<void> _showUnityRewarded({String? channelTaskKey, Map? freeScrimMatch, bool watchAndEarn = false}) async {
     final placement = (_adsConfig['rewardedPlacementId'] ?? '').toString().trim();
     if (_adsConfig['rewardedEnabled'] != true || placement.isEmpty) return _msg('Rewarded Ads disabled or Placement ID missing.');
     if (!_unityReady) return _msg(_unityStatus);
     if (_unityLoading) return;
+    if (watchAndEarn) {
+      final cap = _num(_adLimits['watchAndEarnDailyCap']).toInt().clamp(1, 1000);
+      final dayKey = _currentRewardDayKey();
+      if (dayKey != _watchAndEarnDateKey) { _watchAndEarnDateKey = dayKey; _watchAndEarnCompletedToday = 0; }
+      if (_watchAndEarnCompletedToday >= cap) return _msg('Daily Watch & Earn limit $cap/$cap reached. Reset 5:00 AM IST.');
+    }
+    if (freeScrimMatch != null) {
+      if (freeScrimMatch['players'] is Map && (freeScrimMatch['players'] as Map).containsKey(widget.uid)) return _msg('Aap is scrim mein pehle se joined hain.');
+      final progressUri = Uri.parse('$kDbUrl/scrimAdProgress/${widget.uid}/${freeScrimMatch['id']}.json?auth=${widget.token}');
+      final progressRes = await http.get(progressUri).timeout(const Duration(seconds: 12));
+      if (progressRes.statusCode != 200) return _msg('Scrim ad progress load nahi hua. Retry karein.');
+      final progress = progressRes.body == 'null' ? 0 : int.tryParse(progressRes.body) ?? 0;
+      final required = _num(_adLimits['freeScrimAdsRequired']).toInt().clamp(1, 20);
+      if (progress >= required) return _join(freeScrimMatch);
+    }
     setState(() { _unityLoading = true; _unityStatus = 'Loading rewarded ad...'; });
     UnityAds.load(
       placementId: placement,
@@ -820,6 +885,10 @@ class _HomeScreenState extends State<HomeScreen> {
             if (mounted) setState(() { _unityLoading = false; _unityStatus = 'Ad completed • server verification pending'; });
             if (channelTaskKey != null) {
               _markChannelTaskPending(channelTaskKey);
+            } else if (freeScrimMatch != null) {
+              _recordFreeScrimAd(freeScrimMatch);
+            } else if (watchAndEarn) {
+              _recordWatchAndEarnAd();
             } else if (mounted) {
               _msg('Ad completed. Wallet credit is locked until Unity server-side verification is configured.');
             }
@@ -2836,7 +2905,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _startJoinAd(Map m) {
-    _showTimedAd(title: 'Sponsored Link', url: _joinAdUrl, seconds: 10, onContinue: () => _join(m));
+    final isFreeScrim = _num(m['fee']) == 0 || (m['mode'] ?? '').toString().toLowerCase().contains('free');
+    if (isFreeScrim) { _showUnityRewarded(freeScrimMatch: m); }
+    else { _showTimedAd(title: 'Sponsored Link', url: _joinAdUrl, seconds: 10, onContinue: () => _join(m)); }
   }
 
   void _showRoomAfterAd(Map m) {
