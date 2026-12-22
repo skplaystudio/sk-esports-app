@@ -107,6 +107,24 @@
           ".validate": "newData.hasChildren(['status']) && (newData.child('status').val() === 'JOINED' || newData.child('status').val() === 'PENDING' || newData.child('status').val() === 'CLAIMED')"
         }
       }
+    },
+    "watchAndEarnProgress": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val())",
+        "$dayKey": {
+          ".write": "auth != null && auth.uid === $uid && newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= root.child('config').child('adLimits').child('watchAndEarnDailyCap').val()",
+          ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 1000"
+        }
+      }
+    },
+    "scrimAdProgress": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val())",
+        "$matchId": {
+          ".write": "auth != null && auth.uid === $uid && !root.child('matches').child($matchId).child('players').child($uid).exists() && newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1 && newData.val() <= root.child('config').child('adLimits').child('freeScrimAdsRequired').val()",
+          ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 20"
+        }
+      }
     }
   }
 }
