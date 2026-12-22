@@ -125,6 +125,15 @@
           ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 20"
         }
       }
+    },
+    "appConfig": {
+      ".read": "auth != null",
+      ".write": "auth != null && (auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val())"
+    },
+    "referrals": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val())"
+      }
     }
   }
 }
