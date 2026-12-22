@@ -3562,6 +3562,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       'users/${widget.uid}/bgmiId': leader['bgmiId'],
                       'users/${widget.uid}/txns/$txnId': txn,
                       'matches/${m['id']}/players/${widget.uid}': roster,
+                      if (_num(m['fee']) == 0 || (m['mode'] ?? '').toString().toLowerCase().contains('free'))
+                        'scrimAdProgress/${widget.uid}/${m['id']}': null,
                       };
 
                     final res = await http.patch(Uri.parse('$kDbUrl/.json?auth=${widget.token}'), body: jsonEncode(patch));
