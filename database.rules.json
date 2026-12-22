@@ -103,7 +103,7 @@
       "$uid": {
         ".read": "auth != null && (auth.uid === $uid || auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val())",
         "$taskKey": {
-          ".write": "auth != null && ((auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val()) || (auth.uid === $uid && ((!data.exists() && newData.child('status').val() === 'JOINED') || (data.child('status').val() === 'JOINED' && newData.child('status').val() === 'PENDING' && newData.child('claimId').isString() && !data.child('claimId').exists()))))",
+          ".write": "auth != null && ((auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val()) || (auth.uid === $uid && ((!data.exists() && newData.child('status').val() === 'JOINED') || false)))",
           ".validate": "newData.hasChildren(['status']) && (newData.child('status').val() === 'JOINED' || newData.child('status').val() === 'PENDING' || newData.child('status').val() === 'CLAIMED')"
         }
       }
@@ -112,7 +112,7 @@
       "$uid": {
         ".read": "auth != null && (auth.uid === $uid || auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val())",
         "$dayKey": {
-          ".write": "auth != null && auth.uid === $uid && newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1 && newData.val() <= root.child('config').child('adLimits').child('watchAndEarnDailyCap').val()",
+          ".write": "auth != null && (auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val())",
           ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 1000"
         }
       }
@@ -121,7 +121,7 @@
       "$uid": {
         ".read": "auth != null && (auth.uid === $uid || auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val())",
         "$matchId": {
-          ".write": "auth != null && auth.uid === $uid && !root.child('matches').child($matchId).child('players').child($uid).exists() && newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1 && newData.val() <= root.child('config').child('adLimits').child('freeScrimAdsRequired').val()",
+          ".write": "auth != null && (auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val())",
           ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 20"
         }
       }
