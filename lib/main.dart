@@ -835,10 +835,10 @@ String _currentRewardDayKey() {
     final dayKey = _currentRewardDayKey();
     final cap = _num(_adLimits['watchAndEarnDailyCap']).toInt().clamp(1, 1000);
     try {
-      final uri = Uri.parse('$kDbUrl/watchAndEarnProgress/${widget.uid}/$dayKey.json?auth=${widget.token}');
+      final uri = Uri.parse('$kDbUrl/watchAndEarnProgress/${widget.uid}.json?auth=${widget.token}');
       final read = await http.get(uri).timeout(const Duration(seconds: 12));
       if (read.statusCode != 200) throw Exception('Counter read failed HTTP ${read.statusCode}');
-      final latestCount = read.body == 'null' ? 0 : int.tryParse(read.body) ?? 0;
+      final latestCount = _rewardProgressCount(read.body == 'null' ? null : jsonDecode(read.body), dayKey);
       if (latestCount >= cap) return _msg('Aaj Watch & Earn ki daily limit complete ho gayi hai. Reset 5:00 AM IST par hoga.');
       final next = latestCount + 1;
       final write = await http.put(uri, body: jsonEncode(next)).timeout(const Duration(seconds: 12));
@@ -854,10 +854,10 @@ String _currentRewardDayKey() {
     if (match['players'] is Map && (match['players'] as Map).containsKey(widget.uid)) return _msg('Aap is scrim mein pehle se joined hain.');
     final required = _num(_adLimits['freeScrimAdsRequired']).toInt().clamp(1, 20);
     try {
-      final uri = Uri.parse('$kDbUrl/scrimAdProgress/${widget.uid}/$matchId.json?auth=${widget.token}');
+      final uri = Uri.parse('$kDbUrl/scrimAdProgress/${widget.uid}.json?auth=${widget.token}');
       final read = await http.get(uri).timeout(const Duration(seconds: 12));
       if (read.statusCode != 200) throw Exception('Scrim progress read failed HTTP ${read.statusCode}');
-      final current = read.body == 'null' ? 0 : int.tryParse(read.body) ?? 0;
+      final current = _rewardProgressCount(read.body == 'null' ? null : jsonDecode(read.body), matchId);
       if (current >= required) return _join(match);
       final next = current + 1;
       final write = await http.put(uri, body: jsonEncode(next)).timeout(const Duration(seconds: 12));
@@ -923,7 +923,7 @@ String _currentRewardDayKey() {
     }
     if (freeScrimMatch != null) {
       if (freeScrimMatch['players'] is Map && (freeScrimMatch['players'] as Map).containsKey(widget.uid)) return _msg('Aap is scrim mein pehle se joined hain.');
-      final progressUri = Uri.parse('$kDbUrl/scrimAdProgress/${widget.uid}/${freeScrimMatch['id']}.json?auth=${widget.token}');
+      final progressUri = Uri.parse('$kDbUrl/scrimAdProgress/${widget.uid}.json?auth=${widget.token}');
       final progressRes = await http.get(progressUri).timeout(const Duration(seconds: 12));
       if (progressRes.statusCode != 200) return _msg('Scrim ad progress load nahi hua. Retry karein.');
       final progressRaw = progressRes.body == 'null' ? null : jsonDecode(progressRes.body);\nfinal progress = _rewardProgressCount(progressRaw, (freeScrimMatch['id'] ?? '').toString());
@@ -1200,7 +1200,7 @@ String _currentRewardDayKey() {
         }
         _referredPlayers = referralRows;
         final rewardDayKey = _currentRewardDayKey();
-        final watchCountRes = await http.get(Uri.parse('$kDbUrl/watchAndEarnProgress/${widget.uid}/$rewardDayKey.json?auth=${sessionToken}')).timeout(const Duration(seconds: 12));
+        final watchCountRes = await http.get(Uri.parse('$kDbUrl/watchAndEarnProgress/${widget.uid}.json?auth=${sessionToken}')).timeout(const Duration(seconds: 12));
         if (watchCountRes.statusCode == 200) {
           _watchAndEarnDateKey = rewardDayKey;
           _watchAndEarnCompletedToday = _rewardProgressCount(watchCountRes.body == 'null' ? null : jsonDecode(watchCountRes.body), _watchAndEarnDateKey);
