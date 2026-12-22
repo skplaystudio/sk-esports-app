@@ -25,23 +25,27 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          candidates = [Path("android/app/build.gradle.kts"), Path("android/app/build.gradle")]
+          candidates = [Path('android/app/build.gradle.kts'), Path('android/app/build.gradle')]
           gradle = next((p for p in candidates if p.exists()), None)
           if gradle is None:
-              raise SystemExit("Flutter app Gradle file not found")
-          s = gradle.read_text(encoding="utf-8")
-          if gradle.suffix == ".kts":
-              import re
-              s, count = re.subn(r'(?m)^(\s*compileSdk\s*=\s*)\\d+', r'\g<1>35', s, count=1)
-          else:
-              import re
-              s, count = re.subn(r'(?m)^(\s*compileSdk\s+)\\d+', r'\g<1>35', s, count=1)
-          if count != 1:
-              raise SystemExit("Could not safely set compileSdk to 35")
-          gradle.write_text(s, encoding="utf-8")
-          print("Android compileSdk set to 35; signing configuration untouched.")
+              raise SystemExit('Flutter app Gradle file not found')
+          lines = gradle.read_text(encoding='utf-8').splitlines()
+          updated = False
+          for i, line in enumerate(lines):
+              stripped = line.strip()
+              if stripped.startswith('compileSdk') and ('=' in stripped or stripped.startswith('compileSdk ')):
+                  indent = line[:len(line) - len(line.lstrip())]
+                  if gradle.suffix == '.kts':
+                      lines[i] = indent + 'compileSdk = 35'
+                  else:
+                      lines[i] = indent + 'compileSdk 35'
+                  updated = True
+                  break
+          if not updated:
+              raise SystemExit('compileSdk declaration not found in generated Gradle file')
+          gradle.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+          print('Android compileSdk set to 35; signing configuration untouched.')
           PY
-
       - name: Configure permanent release signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
