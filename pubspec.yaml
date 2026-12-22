@@ -16,7 +16,7 @@ dependencies:
   url_launcher: any
   webview_flutter: ^4.10.0
   unity_ads_plugin: ^0.7.0
-  share_plus: ^7.2.2
+  share_plus: 6.3.4
 
 dev_dependencies:
   flutter_test:
