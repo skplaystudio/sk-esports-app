@@ -129,7 +129,7 @@
     "activeRewardAdIntents": {
       "$uid": {
         ".read": "auth != null && (auth.uid === $uid || auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val())",
-        ".write": "auth != null && auth.uid === $uid && ((!data.exists() && newData.child('status').val() === 'PENDING') || (data.child('status').val() === 'PENDING' && newData.child('status').val() === 'CANCELLED'))",
+        ".write": "auth != null && auth.uid === $uid && ((!data.exists() && newData.child('status').val() === 'PENDING') || (data.exists() && (data.child('status').val() === 'CANCELLED' || data.child('status').val() === 'VERIFIED' || data.child('status').val() === 'REJECTED') && newData.child('status').val() === 'PENDING') || (data.child('status').val() === 'PENDING' && newData.child('status').val() === 'CANCELLED'))",
         ".validate": "newData.hasChildren(['intentId','type','reference','createdAt','status']) && newData.child('intentId').isString() && newData.child('type').isString() && (newData.child('type').val() === 'watch_and_earn' || newData.child('type').val() === 'free_scrim' || newData.child('type').val() === 'channel_task') && newData.child('reference').isString() && newData.child('createdAt').isNumber() && (newData.child('status').val() === 'PENDING' || newData.child('status').val() === 'CANCELLED')"
       }
     },
