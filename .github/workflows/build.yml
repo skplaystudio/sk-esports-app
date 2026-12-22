@@ -40,7 +40,7 @@ jobs:
           i = matches[0]
           indent = lines[i][:len(lines[i]) - len(lines[i].lstrip())]
           lines[i] = indent + ('compileSdk = 36' if gradle.suffix == '.kts' else 'compileSdk 36')
-          gradle.write_text('\\n'.join(lines) + '\\n', encoding='utf-8')
+          gradle.write_text('\n'.join(lines) + '\n', encoding='utf-8')
           print(f'Android compileSdk set to 36 in {gradle}; targetSdk and signing configuration untouched.')
           PY
 
@@ -63,10 +63,10 @@ jobs:
           with open("android/app/sk-esports-release.jks", "wb") as f:
               f.write(data)
           with open("android/key.properties", "w", encoding="utf-8") as f:
-              f.write("storePassword=" + os.environ["KEYSTORE_PASSWORD"] + "\\n")
-              f.write("keyPassword=" + os.environ["KEY_PASSWORD"] + "\\n")
-              f.write("keyAlias=" + os.environ["KEY_ALIAS"] + "\\n")
-              f.write("storeFile=sk-esports-release.jks\\n")
+              f.write("storePassword=" + os.environ["KEYSTORE_PASSWORD"] + "\n")
+              f.write("keyPassword=" + os.environ["KEY_PASSWORD"] + "\n")
+              f.write("keyAlias=" + os.environ["KEY_ALIAS"] + "\n")
+              f.write("storeFile=sk-esports-release.jks\n")
           PY
           python3 - <<'PY'
           from pathlib import Path
@@ -83,7 +83,7 @@ jobs:
           if count != 1:
               raise SystemExit("Expected exactly one applicationId entry; refusing to build.")
           if gradle.suffix == ".kts":
-              imports = "import java.util.Properties\\nimport java.io.FileInputStream\\n"
+              imports = "import java.util.Properties\nimport java.io.FileInputStream\n"
               if "import java.util.Properties" not in s:
                   s = imports + s
               marker = "android {"
@@ -167,7 +167,7 @@ jobs:
           s = open(p, encoding="utf-8").read()
           permission = '<uses-permission android:name="android.permission.INTERNET"/>'
           if permission not in s:
-              s = s.replace("<application", permission + "\\n    <application", 1)
+              s = s.replace("<application", permission + "\n    <application", 1)
           open(p, "w", encoding="utf-8").write(s)
           PY
 
