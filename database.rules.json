@@ -112,7 +112,7 @@
       "$uid": {
         ".read": "auth != null && (auth.uid === $uid || auth.token.email === 'sahidkhanmewati02@gmail.com' || auth.uid === root.child('config').child('superAdminUid').val())",
         "$dayKey": {
-          ".write": "auth != null && auth.uid === $uid && newData.isNumber() && newData.val() >= (data.exists() ? data.val() : 0) && newData.val() <= root.child('config').child('adLimits').child('watchAndEarnDailyCap').val()",
+          ".write": "auth != null && auth.uid === $uid && newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1 && newData.val() <= root.child('config').child('adLimits').child('watchAndEarnDailyCap').val()",
           ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 1000"
         }
       }
