@@ -816,7 +816,17 @@ class _HomeScreenState extends State<HomeScreen> {
     _msg('Ad completed. Unity server verification pending hai; verified hone par coins credit honge.');
   }
 
-  String _currentRewardDayKey() {
+  int _rewardProgressCount(dynamic value, String key) {
+  if (value is num) return value.toInt();
+  if (value is Map) {
+    final count = value[key];
+    if (count is num) return count.toInt();
+    return int.tryParse((count ?? '0').toString()) ?? 0;
+  }
+  return int.tryParse((value ?? '0').toString()) ?? 0;
+}
+
+String _currentRewardDayKey() {
     final rewardDay = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30)).subtract(const Duration(hours: 5));
     return '${rewardDay.year.toString().padLeft(4, '0')}${rewardDay.month.toString().padLeft(2, '0')}${rewardDay.day.toString().padLeft(2, '0')}';
   }
@@ -916,7 +926,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final progressUri = Uri.parse('$kDbUrl/scrimAdProgress/${widget.uid}/${freeScrimMatch['id']}.json?auth=${widget.token}');
       final progressRes = await http.get(progressUri).timeout(const Duration(seconds: 12));
       if (progressRes.statusCode != 200) return _msg('Scrim ad progress load nahi hua. Retry karein.');
-      final progress = progressRes.body == 'null' ? 0 : int.tryParse(progressRes.body) ?? 0;
+      final progressRaw = progressRes.body == 'null' ? null : jsonDecode(progressRes.body);\nfinal progress = _rewardProgressCount(progressRaw, (freeScrimMatch['id'] ?? '').toString());
       final required = _num(_adLimits['freeScrimAdsRequired']).toInt().clamp(1, 20);
       if (progress >= required) return _join(freeScrimMatch);
     }
@@ -1193,7 +1203,7 @@ class _HomeScreenState extends State<HomeScreen> {
         final watchCountRes = await http.get(Uri.parse('$kDbUrl/watchAndEarnProgress/${widget.uid}/$rewardDayKey.json?auth=${sessionToken}')).timeout(const Duration(seconds: 12));
         if (watchCountRes.statusCode == 200) {
           _watchAndEarnDateKey = rewardDayKey;
-          _watchAndEarnCompletedToday = watchCountRes.body == 'null' ? 0 : int.tryParse(watchCountRes.body) ?? 0;
+          _watchAndEarnCompletedToday = _rewardProgressCount(watchCountRes.body == 'null' ? null : jsonDecode(watchCountRes.body), _watchAndEarnDateKey);
         }
         final claimsRes = await http.get(Uri.parse('$kDbUrl/userTaskClaims/${widget.uid}.json?auth=${sessionToken}')).timeout(const Duration(seconds: 15));
         if (claimsRes.statusCode == 200 && claimsRes.body != 'null') {
