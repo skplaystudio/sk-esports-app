@@ -935,7 +935,8 @@ String _currentRewardDayKey() {
       final progressUri = Uri.parse('$kDbUrl/scrimAdProgress/${widget.uid}.json?auth=${widget.token}');
       final progressRes = await http.get(progressUri).timeout(const Duration(seconds: 12));
       if (progressRes.statusCode != 200) return _msg('Scrim ad progress load nahi hua. Retry karein.');
-      final progressRaw = progressRes.body == 'null' ? null : jsonDecode(progressRes.body);\nfinal progress = _rewardProgressCount(progressRaw, (freeScrimMatch['id'] ?? '').toString());
+      final progressRaw = progressRes.body == 'null' ? null : jsonDecode(progressRes.body);
+      final progress = _rewardProgressCount(progressRaw, (freeScrimMatch['id'] ?? '').toString());
       final required = _num(_adLimits['freeScrimAdsRequired']).toInt().clamp(1, 20);
       if (progress >= required) return _join(freeScrimMatch);
     }
@@ -1212,7 +1213,7 @@ String _currentRewardDayKey() {
         final watchCountRes = await http.get(Uri.parse('$kDbUrl/watchAndEarnProgress/${widget.uid}.json?auth=${sessionToken}')).timeout(const Duration(seconds: 12));
         if (watchCountRes.statusCode == 200) {
           _watchAndEarnDateKey = rewardDayKey;
-          _watchAndEarnCompletedToday = watchCountRes.body == 'null' ? 0 : int.tryParse(watchCountRes.body) ?? 0;
+          _watchAndEarnCompletedToday = _rewardProgressCount(watchCountRes.body == 'null' ? null : jsonDecode(watchCountRes.body), rewardDayKey);
         }
         final claimsRes = await http.get(Uri.parse('$kDbUrl/userTaskClaims/${widget.uid}.json?auth=${sessionToken}')).timeout(const Duration(seconds: 15));
         if (claimsRes.statusCode == 200 && claimsRes.body != 'null') {
