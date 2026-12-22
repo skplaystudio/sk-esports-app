@@ -1087,6 +1087,11 @@ class _HomeScreenState extends State<HomeScreen> {
       if (cfgRes.statusCode == 200 && cfgRes.body != 'null') {
         final cfg = jsonDecode(cfgRes.body);
         _adsConfig = cfg['ads'] is Map ? Map<String,dynamic>.from(cfg['ads']) : <String,dynamic>{};
+        _adLimits = cfg['adLimits'] is Map
+            ? <String, dynamic>{'watchAndEarnDailyCap': 10, 'freeScrimAdsRequired': 3, 'taskClaimAdsUnlimited': true, ...Map<String, dynamic>.from(cfg['adLimits'])}
+            : <String, dynamic>{'watchAndEarnDailyCap': 10, 'freeScrimAdsRequired': 3, 'taskClaimAdsUnlimited': true};
+        _watchCapController.text = _num(_adLimits['watchAndEarnDailyCap']).toInt().toString();
+        _freeScrimRequiredController.text = _num(_adLimits['freeScrimAdsRequired']).toInt().toString();
         _youtubeTasks = cfg['youtubeTasks'] is List ? (cfg['youtubeTasks'] as List).whereType<Map>().map((x)=>Map<String,dynamic>.from(x)).where((x)=>x['enabled']==true).toList() : <Map<String,dynamic>>[];
         final rawChannelTasks = cfg['channelTasks'] is Map ? Map<String, dynamic>.from(cfg['channelTasks']) : <String, dynamic>{};
         for (final key in const ['telegram', 'youtube', 'instagram']) {
@@ -1109,6 +1114,12 @@ class _HomeScreenState extends State<HomeScreen> {
         _aboutLinks = [{'label':'Support DM','url':'https://t.me/SK_EsportsSupport'},{'label':'Official Telegram','url':'https://t.me/SK_ESPORTSOFFICIAL'},{'label':'YouTube - SK Sahid YT','url':'https://youtube.com/@sk_sahidyt'},{'label':'Instagram','url':'https://www.instagram.com/'}];
       }
       if (!isAdmin) {
+        final rewardDayKey = _currentRewardDayKey();
+        final watchCountRes = await http.get(Uri.parse('$kDbUrl/watchAndEarnProgress/${widget.uid}/$rewardDayKey.json?auth=${sessionToken}')).timeout(const Duration(seconds: 12));
+        if (watchCountRes.statusCode == 200) {
+          _watchAndEarnDateKey = rewardDayKey;
+          _watchAndEarnCompletedToday = watchCountRes.body == 'null' ? 0 : int.tryParse(watchCountRes.body) ?? 0;
+        }
         final claimsRes = await http.get(Uri.parse('$kDbUrl/userTaskClaims/${widget.uid}.json?auth=${sessionToken}')).timeout(const Duration(seconds: 15));
         if (claimsRes.statusCode == 200 && claimsRes.body != 'null') {
           _channelTaskClaims = Map<String, dynamic>.from(jsonDecode(claimsRes.body) as Map);
@@ -1640,8 +1651,9 @@ class _HomeScreenState extends State<HomeScreen> {
           const Row(children:[Icon(Icons.play_circle_fill,color:Color(0xFF10B981)),SizedBox(width:8),Text('WATCH ADS & EARN COINS',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w900))]),
           if (kDebugMode) ...[const SizedBox(height:8),Text(_unityStatus,style:const TextStyle(color:Color(0xFF94A3B8),fontSize:11))],
           const SizedBox(height:10),
-          SizedBox(width:double.infinity,child:ElevatedButton.icon(onPressed:_unityLoading?null:_showUnityRewarded,icon:const Icon(Icons.play_arrow),label:Text(_unityLoading?'LOADING...':'WATCH ADS & EARN COINS'),style:ElevatedButton.styleFrom(backgroundColor:const Color(0xFF10B981),foregroundColor:Colors.black))),
-          if (kDebugMode) Text('Daily limit: ${cap.toInt()} ads • Cooldown: ${cooldown.toInt()}s • Game ID: 800451347 • ${_unityStatus}',style:const TextStyle(color:Color(0xFF94A3B8),fontSize:10)),
+          SizedBox(width:double.infinity,child:ElevatedButton.icon(onPressed:_unityLoading?null:() => _showUnityRewarded(watchAndEarn: true),icon:const Icon(Icons.play_arrow),label:Text(_unityLoading?'LOADING...':'WATCH ADS & EARN COINS'),style:ElevatedButton.styleFrom(backgroundColor:const Color(0xFF10B981),foregroundColor:Colors.black))),
+          Text('Today: $_watchAndEarnCompletedToday/${_num(_adLimits['watchAndEarnDailyCap']).toInt()} ads • Reset 5:00 AM IST',style:const TextStyle(color:Color(0xFF94A3B8),fontSize:10)),
+          if (kDebugMode) Text('Cooldown: ${cooldown.toInt()}s • Cooldown: ${cooldown.toInt()}s • Game ID: 800451347 • ${_unityStatus}',style:const TextStyle(color:Color(0xFF94A3B8),fontSize:10)),
 
         ])),
       ] else ...[
@@ -2951,6 +2963,12 @@ class _HomeScreenState extends State<HomeScreen> {
     _roomAdUrl = _roomAdUrlController.text.trim();
     _promoImageUrl = _promoImageUrlController.text.trim();
     _promoClickUrl = _promoClickUrlController.text.trim();
+    final watchCap = int.tryParse(_watchCapController.text.trim());
+    final freeRequired = int.tryParse(_freeScrimRequiredController.text.trim());
+    if (watchCap == null || watchCap < 1 || watchCap > 1000 || freeRequired == null || freeRequired < 1 || freeRequired > 20) {
+      _msg('Ad Limits: Watch & Earn cap 1-1000 aur Free Scrim ads 1-20 ke beech rakhein.');
+      return;
+    }
     for (final key in const ['telegram', 'youtube', 'instagram']) {
       final fields = _channelTaskControllers[key]!;
       final title = fields['title']!.text.trim();
@@ -2969,6 +2987,11 @@ class _HomeScreenState extends State<HomeScreen> {
       'promoEnabled': _promoEnabled,
       'adsterraBannerCode': _adsterraBannerCodeController.text.trim(),
       'autoBannerAdEnabled': _autoBannerAdEnabled,
+      'adLimits': {
+        'watchAndEarnDailyCap': int.tryParse(_watchCapController.text.trim()) ?? 10,
+        'freeScrimAdsRequired': int.tryParse(_freeScrimRequiredController.text.trim()) ?? 3,
+        'taskClaimAdsUnlimited': true,
+      },
       'channelTasks': {
         for (final key in const ['telegram', 'youtube', 'instagram'])
           key: {
@@ -4668,6 +4691,14 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('REWARDED AD LIMITS', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFF59E0B))),
+                const SizedBox(height: 8),
+                TextField(controller: _watchCapController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Watch & Earn daily cap (reset 5:00 AM IST)')),
+                const SizedBox(height: 6),
+                TextField(controller: _freeScrimRequiredController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Free Scrim rewarded ads required per match')),
+                const SizedBox(height: 6),
+                const Text('Official Channel CLAIM ads are unlimited and do not use either counter.', style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8))),
+                const SizedBox(height: 12),
                 const Text('OFFICIAL CHANNEL TASKS', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF38BDF8))),
                 const SizedBox(height: 8),
                 ...const [
