@@ -858,6 +858,48 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (e) { _msg('Scrim ad progress save nahi hua: $e'); }
   }
 
+  Future<bool> _prepareUnityRewardIntent({String? channelTaskKey, Map? freeScrimMatch, bool watchAndEarn = false}) async {
+    final type = watchAndEarn ? 'watch_and_earn' : (freeScrimMatch != null ? 'free_scrim' : 'channel_task');
+    final reference = watchAndEarn ? _currentRewardDayKey() : (freeScrimMatch != null ? (freeScrimMatch['id'] ?? '').toString() : (channelTaskKey ?? ''));
+    if (reference.isEmpty) { _msg('Reward task reference missing.'); return false; }
+    final uri = Uri.parse('$kDbUrl/activeRewardAdIntents/${widget.uid}.json?auth=${widget.token}');
+    try {
+      final read = await http.get(uri).timeout(const Duration(seconds: 12));
+      if (read.statusCode != 200) throw Exception('Intent read failed HTTP ${read.statusCode}');
+      if (read.body != 'null') {
+        final old = jsonDecode(read.body);
+        if (old is Map && (old['status'] ?? '').toString().toUpperCase() == 'PENDING') {
+          _msg('Pichhla rewarded ad server verification mein pending hai. Thodi der baad refresh karein.');
+          return false;
+        }
+      }
+      final intentId = '${widget.uid}_${DateTime.now().microsecondsSinceEpoch}';
+      final record = <String, dynamic>{
+        'intentId': intentId,
+        'type': type,
+        'reference': reference,
+        'createdAt': DateTime.now().millisecondsSinceEpoch,
+        'status': 'PENDING',
+      };
+      final write = await http.put(uri, headers: {'Content-Type': 'application/json'}, body: jsonEncode(record)).timeout(const Duration(seconds: 12));
+      if (write.statusCode < 200 || write.statusCode >= 300) throw Exception('Intent save failed HTTP ${write.statusCode}: ${write.body}');
+      return true;
+    } catch (e) {
+      _msg('Reward verification request start nahi hui: $e');
+      return false;
+    }
+  }
+
+  Future<void> _cancelUnityRewardIntent() async {
+    try {
+      await http.patch(
+        Uri.parse('$kDbUrl/activeRewardAdIntents/${widget.uid}.json?auth=${widget.token}'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'status': 'CANCELLED'}),
+      ).timeout(const Duration(seconds: 10));
+    } catch (_) {}
+  }
+
   Future<void> _showUnityRewarded({String? channelTaskKey, Map? freeScrimMatch, bool watchAndEarn = false}) async {
     final placement = (_adsConfig['rewardedPlacementId'] ?? '').toString().trim();
     if (_adsConfig['rewardedEnabled'] != true || placement.isEmpty) return _msg('Rewarded Ads disabled or Placement ID missing.');
@@ -878,6 +920,8 @@ class _HomeScreenState extends State<HomeScreen> {
       final required = _num(_adLimits['freeScrimAdsRequired']).toInt().clamp(1, 20);
       if (progress >= required) return _join(freeScrimMatch);
     }
+    final intentReady = await _prepareUnityRewardIntent(channelTaskKey: channelTaskKey, freeScrimMatch: freeScrimMatch, watchAndEarn: watchAndEarn);
+    if (!intentReady || !mounted) return;
     setState(() { _unityLoading = true; _unityStatus = 'Loading rewarded ad...'; });
     UnityAds.load(
       placementId: placement,
@@ -885,23 +929,27 @@ class _HomeScreenState extends State<HomeScreen> {
         if (!mounted) return;
         UnityAds.showVideoAd(
           placementId: loaded,
-          onSkipped: (_) { if (mounted) { setState(() { _unityLoading = false; _unityStatus = 'Ad skipped • no reward'; }); _msg('Ad skipped. No coins awarded. Tap CLAIM to try again.'); } },
+          serverId: widget.uid,
+          onSkipped: (_) {
+            _cancelUnityRewardIntent();
+            if (mounted) { setState(() { _unityLoading = false; _unityStatus = 'Ad skipped • no reward'; }); _msg('Ad skipped. No reward; try again.'); }
+          },
           onComplete: (_) {
-            if (mounted) setState(() { _unityLoading = false; _unityStatus = 'Ad completed • server verification pending'; });
-            if (channelTaskKey != null) {
-              _markChannelTaskPending(channelTaskKey);
-            } else if (freeScrimMatch != null) {
-              _recordFreeScrimAd(freeScrimMatch);
-            } else if (watchAndEarn) {
-              _recordWatchAndEarnAd();
-            } else if (mounted) {
-              _msg('Ad completed. Wallet credit is locked until Unity server-side verification is configured.');
+            if (mounted) {
+              setState(() { _unityLoading = false; _unityStatus = 'Ad completed • waiting for Unity server verification'; });
+              _msg('Ad completed. Unity callback verify hone ke baad hi progress/reward update hoga. Refresh karke status check karein.');
             }
           },
-          onFailed: (_, error, message) { if (mounted) { setState(() { _unityLoading = false; _unityStatus = 'Ad failed'; }); _msg('Ad failed. No coins awarded; you can retry.'); } },
+          onFailed: (_, error, message) {
+            _cancelUnityRewardIntent();
+            if (mounted) { setState(() { _unityLoading = false; _unityStatus = 'Ad failed'; }); _msg('Ad failed. No reward; you can retry.'); }
+          },
         );
       },
-      onFailed: (_, error, message) { if (mounted) setState(() { _unityLoading = false; _unityStatus = 'Ad load failed'; }); },
+      onFailed: (_, error, message) {
+        _cancelUnityRewardIntent();
+        if (mounted) { setState(() { _unityLoading = false; _unityStatus = 'Ad load failed'; }); _msg('Ad load failed. No reward; retry karein.'); }
+      },
     );
   }
 
