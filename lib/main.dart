@@ -844,19 +844,17 @@ class _HomeScreenState extends State<HomeScreen> {
     if (matchId.isEmpty) return _msg('Scrim ID missing.');
     if (match['players'] is Map && (match['players'] as Map).containsKey(widget.uid)) return _msg('Aap is scrim mein pehle se joined hain.');
     final required = _num(_adLimits['freeScrimAdsRequired']).toInt().clamp(1, 20);
-    final unlimited = _adLimits['freeScrimMode'] == 'unlimited';
     try {
       final uri = Uri.parse('$kDbUrl/scrimAdProgress/${widget.uid}/$matchId.json?auth=${widget.token}');
       final read = await http.get(uri).timeout(const Duration(seconds: 12));
       if (read.statusCode != 200) throw Exception('Scrim progress read failed HTTP ${read.statusCode}');
       final current = read.body == 'null' ? 0 : int.tryParse(read.body) ?? 0;
-      if (!unlimited && current >= required) return _join(match);
+      if (current >= required) return _join(match);
       final next = current + 1;
       final write = await http.put(uri, body: jsonEncode(next)).timeout(const Duration(seconds: 12));
       if (write.statusCode < 200 || write.statusCode >= 300) throw Exception('Scrim progress save failed HTTP ${write.statusCode}');
       if (mounted) setState(() {});
-      if (!unlimited && next >= required) { _msg('Free Scrim: $next/$required ads completed. Join form opening...'); await _join(match); }
-      else if (unlimited) { _msg('Free Scrim ad progress: $next ads completed. Admin has set Unlimited mode.'); }
+      if (next >= required) { _msg('Free Scrim: $next/$required ads completed. Join form opening...'); await _join(match); }
       else { _msg('Free Scrim progress: $next/$required ads completed. Watch ${required - next} more.'); }
     } catch (e) { _msg('Scrim ad progress save nahi hua: $e'); }
   }
@@ -865,7 +863,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final type = watchAndEarn ? 'watch_and_earn' : (freeScrimMatch != null ? 'free_scrim' : 'channel_task');
     if (type == 'channel_task') {
       final key = channelTaskKey ?? '';
-      final disabled = key == 'youtube' ? _adLimits['youtubeTaskAdsEnabled'] == false : key == 'telegram' ? _adLimits['telegramTaskAdsEnabled'] == false : _adLimits['otherTaskAdsEnabled'] == false;
+      final normalizedKey = key.toLowerCase();
+      final disabled = normalizedKey.contains('youtube') ? _adLimits['youtubeTaskAdsEnabled'] == false : normalizedKey.contains('telegram') ? _adLimits['telegramTaskAdsEnabled'] == false : _adLimits['otherTaskAdsEnabled'] == false;
       if (disabled) { _msg('This task rewarded ad is currently disabled by Admin.'); return false; }
     }
     final reference = watchAndEarn ? _currentRewardDayKey() : (freeScrimMatch != null ? (freeScrimMatch['id'] ?? '').toString() : (channelTaskKey ?? ''));
@@ -928,7 +927,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (progressRes.statusCode != 200) return _msg('Scrim ad progress load nahi hua. Retry karein.');
       final progress = progressRes.body == 'null' ? 0 : int.tryParse(progressRes.body) ?? 0;
       final required = _num(_adLimits['freeScrimAdsRequired']).toInt().clamp(1, 20);
-      if (_adLimits['freeScrimMode'] != 'unlimited' && progress >= required) return _join(freeScrimMatch);
+      if (progress >= required) return _join(freeScrimMatch);
     }
     final intentReady = await _prepareUnityRewardIntent(channelTaskKey: channelTaskKey, freeScrimMatch: freeScrimMatch, watchAndEarn: watchAndEarn);
     if (!intentReady || !mounted) return;
