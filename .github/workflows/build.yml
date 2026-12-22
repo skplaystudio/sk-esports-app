@@ -21,7 +21,7 @@ jobs:
 
       - run: flutter create . --platforms=android
 
-      - name: Set Android compile SDK for share_plus
+      - name: Set Android compile SDK for installed plugins
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -30,22 +30,20 @@ jobs:
           if gradle is None:
               raise SystemExit('Flutter app Gradle file not found')
           lines = gradle.read_text(encoding='utf-8').splitlines()
-          updated = False
+          matches = []
           for i, line in enumerate(lines):
               stripped = line.strip()
               if stripped.startswith('compileSdk') and ('=' in stripped or stripped.startswith('compileSdk ')):
-                  indent = line[:len(line) - len(line.lstrip())]
-                  if gradle.suffix == '.kts':
-                      lines[i] = indent + 'compileSdk = 35'
-                  else:
-                      lines[i] = indent + 'compileSdk 35'
-                  updated = True
-                  break
-          if not updated:
-              raise SystemExit('compileSdk declaration not found in generated Gradle file')
-          gradle.write_text('\n'.join(lines) + '\n', encoding='utf-8')
-          print('Android compileSdk set to 35; signing configuration untouched.')
+                  matches.append(i)
+          if len(matches) != 1:
+              raise SystemExit(f'Expected exactly one compileSdk declaration, found {len(matches)}')
+          i = matches[0]
+          indent = lines[i][:len(lines[i]) - len(lines[i].lstrip())]
+          lines[i] = indent + ('compileSdk = 36' if gradle.suffix == '.kts' else 'compileSdk 36')
+          gradle.write_text('\\n'.join(lines) + '\\n', encoding='utf-8')
+          print(f'Android compileSdk set to 36 in {gradle}; targetSdk and signing configuration untouched.')
           PY
+
       - name: Configure permanent release signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -65,10 +63,10 @@ jobs:
           with open("android/app/sk-esports-release.jks", "wb") as f:
               f.write(data)
           with open("android/key.properties", "w", encoding="utf-8") as f:
-              f.write("storePassword=" + os.environ["KEYSTORE_PASSWORD"] + "\n")
-              f.write("keyPassword=" + os.environ["KEY_PASSWORD"] + "\n")
-              f.write("keyAlias=" + os.environ["KEY_ALIAS"] + "\n")
-              f.write("storeFile=sk-esports-release.jks\n")
+              f.write("storePassword=" + os.environ["KEYSTORE_PASSWORD"] + "\\n")
+              f.write("keyPassword=" + os.environ["KEY_PASSWORD"] + "\\n")
+              f.write("keyAlias=" + os.environ["KEY_ALIAS"] + "\\n")
+              f.write("storeFile=sk-esports-release.jks\\n")
           PY
           python3 - <<'PY'
           from pathlib import Path
@@ -77,16 +75,15 @@ jobs:
           if gradle is None:
               raise SystemExit("Flutter app Gradle file not found")
           s = gradle.read_text(encoding="utf-8")
-          # Change only applicationId; preserve Firebase data/config and signing secrets.
           import re
           if gradle.suffix == ".kts":
-              s, count = re.subn(r'(?m)^(\s*applicationId\s*=\s*")[^"]+(")', r'\g<1>com.skplaystudio.skesports\g<2>', s)
+              s, count = re.subn(r'(?m)^(\\s*applicationId\\s*=\\s*")[^"]+(")', r'\\g<1>com.skplaystudio.skesports\\g<2>', s)
           else:
-              s, count = re.subn(r'(?m)^(\s*applicationId\s+")[^"]+(")', r'\g<1>com.skplaystudio.skesports\g<2>', s)
+              s, count = re.subn(r'(?m)^(\\s*applicationId\\s+")[^"]+(")', r'\\g<1>com.skplaystudio.skesports\\g<2>', s)
           if count != 1:
               raise SystemExit("Expected exactly one applicationId entry; refusing to build.")
           if gradle.suffix == ".kts":
-              imports = "import java.util.Properties\nimport java.io.FileInputStream\n"
+              imports = "import java.util.Properties\\nimport java.io.FileInputStream\\n"
               if "import java.util.Properties" not in s:
                   s = imports + s
               marker = "android {"
@@ -170,7 +167,7 @@ jobs:
           s = open(p, encoding="utf-8").read()
           permission = '<uses-permission android:name="android.permission.INTERNET"/>'
           if permission not in s:
-              s = s.replace("<application", permission + "\n    <application", 1)
+              s = s.replace("<application", permission + "\\n    <application", 1)
           open(p, "w", encoding="utf-8").write(s)
           PY
 
