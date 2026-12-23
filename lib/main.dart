@@ -542,6 +542,7 @@ class _HomeScreenState extends State<HomeScreen> {
   DateTime _clock = DateTime.now();
   Timer? _matchTicker;
   Timer? _channelTaskConfigTicker;
+  Timer? _rewardPollTimer;
   List _matches = [], _txns = [], _deps = [], _withs = [], _users = [], _chatMessages = [], _aboutLinks = [], _matchAccounts = [];
   String _rulesText = 'BGMI Level 30+ ID required.\nRoom ID & Password match se 15 minute pehle milega.\nChat mein abuse, spam aur personal details share na karein.\nEntry fee aur withdrawal ke liye sahi UTR/UPI details dein.';
   final _chatC = TextEditingController(), _aboutLinksC = TextEditingController(), _rulesC = TextEditingController();
@@ -566,6 +567,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _matchTicker?.cancel();
     _channelTaskConfigTicker?.cancel();
+    _rewardPollTimer?.cancel();
     _upiC.dispose(); _qrC.dispose(); _joinAdUrlController.dispose(); _roomAdUrlController.dispose(); _promoImageUrlController.dispose(); _promoClickUrlController.dispose(); _adsterraBannerCodeController.dispose();
     _watchCapController.dispose();
     _freeScrimRequiredController.dispose();
@@ -832,22 +834,55 @@ String _currentRewardDayKey() {
     return '${rewardDay.year.toString().padLeft(4, '0')}${rewardDay.month.toString().padLeft(2, '0')}${rewardDay.day.toString().padLeft(2, '0')}';
   }
 
-  Future<void> _recordWatchAndEarnAd() async {
-    final dayKey = _currentRewardDayKey();
-    final cap = _num(_adLimits['watchAndEarnDailyCap']).toInt().clamp(1, 1000);
-    final unlimited = _adLimits['watchAndEarnMode'] == 'unlimited';
+  // The Worker is the only writer for verified Watch & Earn progress.
+  // The app reads the same UID/date-keyed RTDB node and never increments it locally.
+  Future<void> _refreshRewardState() async {
     try {
-      final uri = Uri.parse('$kDbUrl/watchAndEarnProgress/${widget.uid}.json?auth=${widget.token}');
-      final read = await http.get(uri).timeout(const Duration(seconds: 12));
-      if (read.statusCode != 200) throw Exception('Counter read failed HTTP ${read.statusCode}');
-      final latestCount = _rewardProgressCount(read.body == 'null' ? null : jsonDecode(read.body), dayKey);
-      if (!unlimited && latestCount >= cap) return _msg('Aaj Watch & Earn ki daily limit complete ho gayi hai. Reset 5:00 AM IST par hoga.');
-      final next = latestCount + 1;
-      final write = await http.put(uri, body: jsonEncode(next)).timeout(const Duration(seconds: 12));
-      if (write.statusCode < 200 || write.statusCode >= 300) throw Exception('Counter save failed HTTP ${write.statusCode}');
-      if (mounted) setState(() { _watchAndEarnDateKey = dayKey; _watchAndEarnCompletedToday = next; });
-      _msg(unlimited ? 'Watch & Earn progress: $next ads. Wallet reward locked until Unity server verification.' : 'Watch & Earn progress: $next/$cap. Wallet reward locked until Unity server verification.');
-    } catch (e) { _msg('Watch & Earn counter save nahi hua: $e'); }
+      Future<List<http.Response>> readState(String token) => Future.wait<http.Response>([
+        http.get(Uri.parse('$kDbUrl/users/${widget.uid}/coins.json?auth=$token')).timeout(const Duration(seconds: 12)),
+        http.get(Uri.parse('$kDbUrl/watchAndEarnProgress/${widget.uid}.json?auth=$token')).timeout(const Duration(seconds: 12)),
+      ]);
+
+      var responses = await readState(widget.token);
+      if (responses.any((response) => response.statusCode == 401)) {
+        final freshToken = await _freshAdminToken();
+        responses = await readState(freshToken);
+      }
+      if (responses[0].statusCode != 200 || responses[1].statusCode != 200) return;
+
+      final coinValue = responses[0].body.trim() == 'null' ? 0 : _num(jsonDecode(responses[0].body));
+      final dayKey = _currentRewardDayKey();
+      final progressData = responses[1].body.trim() == 'null' ? null : jsonDecode(responses[1].body);
+      final count = _rewardProgressCount(progressData, dayKey);
+      if (!mounted) return;
+      if (_coins != coinValue || _watchAndEarnDateKey != dayKey || _watchAndEarnCompletedToday != count) {
+        setState(() {
+          _coins = coinValue;
+          _watchAndEarnDateKey = dayKey;
+          _watchAndEarnCompletedToday = count;
+        });
+      }
+    } catch (_) {
+      // Keep the last confirmed values during a temporary network failure.
+    }
+  }
+
+  void _startRewardStatePolling() {
+    _rewardPollTimer?.cancel();
+    unawaited(_refreshRewardState());
+    var attempts = 0;
+    _rewardPollTimer = Timer.periodic(const Duration(seconds: 2), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      attempts++;
+      unawaited(_refreshRewardState());
+      if (attempts >= 15) {
+        timer.cancel();
+        if (identical(_rewardPollTimer, timer)) _rewardPollTimer = null;
+      }
+    });
   }
 
   Future<void> _recordFreeScrimAd(Map match) async {
@@ -958,7 +993,8 @@ String _currentRewardDayKey() {
           onComplete: (_) {
             if (mounted) {
               setState(() { _unityLoading = false; _unityStatus = 'Ad completed • waiting for Unity server verification'; });
-              _msg('Ad completed. Unity callback verify hone ke baad hi progress/reward update hoga. Refresh karke status check karein.');
+              _startRewardStatePolling();
+              _msg('Ad completed. Unity server verification ke baad coins aur daily counter automatically update honge.');
             }
           },
           onFailed: (_, error, message) {
