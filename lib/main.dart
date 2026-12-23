@@ -816,7 +816,17 @@ class _HomeScreenState extends State<HomeScreen> {
     _msg('Ad completed. Unity server verification pending hai; verified hone par coins credit honge.');
   }
 
-  String _currentRewardDayKey() {
+  int _rewardProgressCount(dynamic value, String key) {
+  if (value is num) return value.toInt();
+  if (value is Map) {
+    final count = value[key];
+    if (count is num) return count.toInt();
+    return int.tryParse((count ?? '0').toString()) ?? 0;
+  }
+  return int.tryParse((value ?? '0').toString()) ?? 0;
+}
+
+String _currentRewardDayKey() {
     final rewardDay = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30)).subtract(const Duration(hours: 5));
     return '${rewardDay.year.toString().padLeft(4, '0')}${rewardDay.month.toString().padLeft(2, '0')}${rewardDay.day.toString().padLeft(2, '0')}';
   }
@@ -824,17 +834,18 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _recordWatchAndEarnAd() async {
     final dayKey = _currentRewardDayKey();
     final cap = _num(_adLimits['watchAndEarnDailyCap']).toInt().clamp(1, 1000);
+    final unlimited = _adLimits['watchAndEarnMode'] == 'unlimited';
     try {
-      final uri = Uri.parse('$kDbUrl/watchAndEarnProgress/${widget.uid}/$dayKey.json?auth=${widget.token}');
+      final uri = Uri.parse('$kDbUrl/watchAndEarnProgress/${widget.uid}.json?auth=${widget.token}');
       final read = await http.get(uri).timeout(const Duration(seconds: 12));
       if (read.statusCode != 200) throw Exception('Counter read failed HTTP ${read.statusCode}');
-      final latestCount = read.body == 'null' ? 0 : int.tryParse(read.body) ?? 0;
-      if (latestCount >= cap) return _msg('Aaj Watch & Earn ki daily limit complete ho gayi hai. Reset 5:00 AM IST par hoga.');
+      final latestCount = _rewardProgressCount(read.body == 'null' ? null : jsonDecode(read.body), dayKey);
+      if (!unlimited && latestCount >= cap) return _msg('Aaj Watch & Earn ki daily limit complete ho gayi hai. Reset 5:00 AM IST par hoga.');
       final next = latestCount + 1;
       final write = await http.put(uri, body: jsonEncode(next)).timeout(const Duration(seconds: 12));
       if (write.statusCode < 200 || write.statusCode >= 300) throw Exception('Counter save failed HTTP ${write.statusCode}');
       if (mounted) setState(() { _watchAndEarnDateKey = dayKey; _watchAndEarnCompletedToday = next; });
-      _msg('Watch & Earn progress: $next/$cap. Wallet reward locked until Unity server verification.');
+      _msg(unlimited ? 'Watch & Earn progress: $next ads. Wallet reward locked until Unity server verification.' : 'Watch & Earn progress: $next/$cap. Wallet reward locked until Unity server verification.');
     } catch (e) { _msg('Watch & Earn counter save nahi hua: $e'); }
   }
 
@@ -844,10 +855,10 @@ class _HomeScreenState extends State<HomeScreen> {
     if (match['players'] is Map && (match['players'] as Map).containsKey(widget.uid)) return _msg('Aap is scrim mein pehle se joined hain.');
     final required = _num(_adLimits['freeScrimAdsRequired']).toInt().clamp(1, 20);
     try {
-      final uri = Uri.parse('$kDbUrl/scrimAdProgress/${widget.uid}/$matchId.json?auth=${widget.token}');
+      final uri = Uri.parse('$kDbUrl/scrimAdProgress/${widget.uid}.json?auth=${widget.token}');
       final read = await http.get(uri).timeout(const Duration(seconds: 12));
       if (read.statusCode != 200) throw Exception('Scrim progress read failed HTTP ${read.statusCode}');
-      final current = read.body == 'null' ? 0 : int.tryParse(read.body) ?? 0;
+      final current = _rewardProgressCount(read.body == 'null' ? null : jsonDecode(read.body), matchId);
       if (current >= required) return _join(match);
       final next = current + 1;
       final write = await http.put(uri, body: jsonEncode(next)).timeout(const Duration(seconds: 12));
@@ -860,6 +871,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<bool> _prepareUnityRewardIntent({String? channelTaskKey, Map? freeScrimMatch, bool watchAndEarn = false}) async {
     final type = watchAndEarn ? 'watch_and_earn' : (freeScrimMatch != null ? 'free_scrim' : 'channel_task');
+    if (type == 'channel_task') {
+      final key = channelTaskKey ?? '';
+      final normalizedKey = key.toLowerCase();
+      final disabled = normalizedKey.contains('youtube') ? _adLimits['youtubeTaskAdsEnabled'] == false : normalizedKey.contains('telegram') ? _adLimits['telegramTaskAdsEnabled'] == false : _adLimits['otherTaskAdsEnabled'] == false;
+      if (disabled) { _msg('This task rewarded ad is currently disabled by Admin.'); return false; }
+    }
     final reference = watchAndEarn ? _currentRewardDayKey() : (freeScrimMatch != null ? (freeScrimMatch['id'] ?? '').toString() : (channelTaskKey ?? ''));
     if (reference.isEmpty) { _msg('Reward task reference missing.'); return false; }
     final uri = Uri.parse('$kDbUrl/activeRewardAdIntents/${widget.uid}.json?auth=${widget.token}');
@@ -906,17 +923,20 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!_unityReady) return _msg(_unityStatus);
     if (_unityLoading) return;
     if (watchAndEarn) {
+      if (_adLimits['watchAndEarnEnabled'] == false) return _msg('Watch & Earn is currently disabled by Admin.');
       final cap = _num(_adLimits['watchAndEarnDailyCap']).toInt().clamp(1, 1000);
       final dayKey = _currentRewardDayKey();
       if (dayKey != _watchAndEarnDateKey) { _watchAndEarnDateKey = dayKey; _watchAndEarnCompletedToday = 0; }
-      if (_watchAndEarnCompletedToday >= cap) return _msg('Daily Watch & Earn limit $cap/$cap reached. Reset 5:00 AM IST.');
+      if (_adLimits['watchAndEarnMode'] != 'unlimited' && _watchAndEarnCompletedToday >= cap) return _msg('Daily Watch & Earn limit $cap/$cap reached. Reset 5:00 AM IST.');
     }
     if (freeScrimMatch != null) {
+      if (_adLimits['freeScrimEnabled'] == false) return _msg('Free Scrim ads are currently disabled by Admin.');
       if (freeScrimMatch['players'] is Map && (freeScrimMatch['players'] as Map).containsKey(widget.uid)) return _msg('Aap is scrim mein pehle se joined hain.');
-      final progressUri = Uri.parse('$kDbUrl/scrimAdProgress/${widget.uid}/${freeScrimMatch['id']}.json?auth=${widget.token}');
+      final progressUri = Uri.parse('$kDbUrl/scrimAdProgress/${widget.uid}.json?auth=${widget.token}');
       final progressRes = await http.get(progressUri).timeout(const Duration(seconds: 12));
       if (progressRes.statusCode != 200) return _msg('Scrim ad progress load nahi hua. Retry karein.');
-      final progress = progressRes.body == 'null' ? 0 : int.tryParse(progressRes.body) ?? 0;
+      final progressRaw = progressRes.body == 'null' ? null : jsonDecode(progressRes.body);
+      final progress = _rewardProgressCount(progressRaw, (freeScrimMatch['id'] ?? '').toString());
       final required = _num(_adLimits['freeScrimAdsRequired']).toInt().clamp(1, 20);
       if (progress >= required) return _join(freeScrimMatch);
     }
@@ -1190,10 +1210,10 @@ class _HomeScreenState extends State<HomeScreen> {
         }
         _referredPlayers = referralRows;
         final rewardDayKey = _currentRewardDayKey();
-        final watchCountRes = await http.get(Uri.parse('$kDbUrl/watchAndEarnProgress/${widget.uid}/$rewardDayKey.json?auth=${sessionToken}')).timeout(const Duration(seconds: 12));
+        final watchCountRes = await http.get(Uri.parse('$kDbUrl/watchAndEarnProgress/${widget.uid}.json?auth=${sessionToken}')).timeout(const Duration(seconds: 12));
         if (watchCountRes.statusCode == 200) {
           _watchAndEarnDateKey = rewardDayKey;
-          _watchAndEarnCompletedToday = watchCountRes.body == 'null' ? 0 : int.tryParse(watchCountRes.body) ?? 0;
+          _watchAndEarnCompletedToday = _rewardProgressCount(watchCountRes.body == 'null' ? null : jsonDecode(watchCountRes.body), rewardDayKey);
         }
         final claimsRes = await http.get(Uri.parse('$kDbUrl/userTaskClaims/${widget.uid}.json?auth=${sessionToken}')).timeout(const Duration(seconds: 15));
         if (claimsRes.statusCode == 200 && claimsRes.body != 'null') {
