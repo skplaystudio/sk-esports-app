@@ -739,7 +739,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _refreshOfficialTasks() async {
     if (!mounted || _loading) return;
     try {
-      final configResponse = await http.get(Uri.parse('$kDbUrl/config/channelTasks.json?auth=${widget.token}')).timeout(const Duration(seconds: 10));
+      final token = await _freshAdminToken();
+      final configResponse = await http.get(Uri.parse('$kDbUrl/config/channelTasks.json?auth=$token')).timeout(const Duration(seconds: 10));
       if (configResponse.statusCode == 200 && configResponse.body != 'null') {
         final raw = Map<String, dynamic>.from(jsonDecode(configResponse.body) as Map);
         if (mounted && !isAdmin) setState(() {
@@ -750,14 +751,17 @@ class _HomeScreenState extends State<HomeScreen> {
         });
       }
       if (!isAdmin) {
-        final claimsResponse = await http.get(Uri.parse('$kDbUrl/userTaskClaims/${widget.uid}.json?auth=${widget.token}')).timeout(const Duration(seconds: 10));
+        final claimsResponse = await http.get(Uri.parse('$kDbUrl/userTaskClaims/${widget.uid}.json?auth=$token')).timeout(const Duration(seconds: 10));
         if (claimsResponse.statusCode == 200) {
           final claims = claimsResponse.body == 'null' ? <String, dynamic>{} : Map<String, dynamic>.from(jsonDecode(claimsResponse.body) as Map);
           if (mounted) setState(() => _channelTaskClaims = claims);
         }
       }
-    } catch (_) {
-      // Preserve the last known task state during temporary network failures.
+    } catch (e) {
+      // Keep the last confirmed state, but make authentication/rule failures visible.
+      if (mounted && e.toString().contains('HTTP')) {
+        _msg('Task status refresh failed. Internet/session ya Firebase Rules check karein.');
+      }
     }
   }
 
@@ -782,15 +786,27 @@ class _HomeScreenState extends State<HomeScreen> {
         'status': 'JOINED', 'visitedAt': DateTime.now().millisecondsSinceEpoch,
         'taskTitle': (task['title'] ?? '').toString(),
       };
+      final token = await _freshAdminToken();
       final res = await http.put(
-        Uri.parse('$kDbUrl/userTaskClaims/${widget.uid}/$taskKey.json?auth=${widget.token}'),
+        Uri.parse('$kDbUrl/userTaskClaims/${widget.uid}/$taskKey.json?auth=$token'),
         headers: {'Content-Type': 'application/json'}, body: jsonEncode(record),
       ).timeout(const Duration(seconds: 15));
       if (res.statusCode < 200 || res.statusCode >= 300) {
         return _msg('Link opened, but task state could not be saved (HTTP ${res.statusCode}). Refresh and try again.');
       }
-      if (mounted) setState(() => _channelTaskClaims[taskKey] = record);
-      _msg('Channel opened. Return here and tap CLAIM after joining/subscribing.');
+      // Confirm the canonical UID-scoped record is readable before showing JOINED.
+      final verify = await http.get(
+        Uri.parse('$kDbUrl/userTaskClaims/${widget.uid}/$taskKey.json?auth=$token'),
+      ).timeout(const Duration(seconds: 10));
+      if (verify.statusCode != 200 || verify.body.trim() == 'null') {
+        return _msg('Task save verify nahi hua. Firebase Rules check karein; CLAIM abhi available nahi hai.');
+      }
+      final saved = Map<String, dynamic>.from(jsonDecode(verify.body) as Map);
+      if ((saved['status'] ?? '').toString().toUpperCase() != 'JOINED') {
+        return _msg('Task JOINED status database mein confirm nahi hua. Retry karein.');
+      }
+      if (mounted) setState(() => _channelTaskClaims[taskKey] = saved);
+      _msg('Task JOINED status Firebase mein save ho gaya. Ab CLAIM kar sakte hain.');
     } catch (e) {
       _msg('Task link open nahi hua: $e');
     }
