@@ -947,11 +947,11 @@ String _currentRewardDayKey() {
           // Recover only a stale processing lock with no callback receipt.
           if (processingHash.isNotEmpty && ageMs >= const Duration(minutes: 15).inMilliseconds) {
             final receiptUri = Uri.parse(
-              '\$kDbUrl/unityCallbackReceipts/\${widget.uid}/\$processingHash.json?auth=\$freshToken',
+              '$kDbUrl/unityCallbackReceipts/${widget.uid}/$processingHash.json?auth=$freshToken',
             );
             final receiptRead = await http.get(receiptUri).timeout(const Duration(seconds: 12));
             if (receiptRead.statusCode != 200) {
-              throw Exception('Reward receipt check failed HTTP \${receiptRead.statusCode}');
+              throw Exception('Reward receipt check failed HTTP ${receiptRead.statusCode}');
             }
             canRecover = receiptRead.body == 'null';
           }
@@ -966,7 +966,7 @@ String _currentRewardDayKey() {
               }),
             ).timeout(const Duration(seconds: 12));
             if (recover.statusCode < 200 || recover.statusCode >= 300) {
-              throw Exception('Stuck reward recovery failed HTTP \${recover.statusCode}');
+              throw Exception('Stuck reward recovery failed HTTP ${recover.statusCode}');
             }
           } else {
             _msg('Pichhla rewarded ad server verification mein pending hai. Thodi der baad refresh karein.');
