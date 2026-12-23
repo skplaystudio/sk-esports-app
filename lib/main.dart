@@ -721,9 +721,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _initChannelTaskControllers() {
     const defaults = <String, Map<String, String>>{
-      'telegram': {'title': 'Join Telegram Community', 'subtitle': 'SK ESPORTS Official', 'url': 'https://t.me/SK_ESPORTSOFFICIAL', 'coins': '25'},
-      'youtube': {'title': 'Subscribe YouTube', 'subtitle': 'SK Sahid YT', 'url': 'https://youtube.com/@sk_sahidyt', 'coins': '25'},
-      'instagram': {'title': 'Follow Instagram', 'subtitle': 'SK Play Studio', 'url': 'https://www.instagram.com/', 'coins': '25'},
+      'telegram': {'title': 'Join Telegram Community', 'subtitle': 'SK ESPORTS Official', 'url': 'https://t.me/SK_ESPORTSOFFICIAL', 'coins': '15'},
+      'youtube': {'title': 'Subscribe YouTube', 'subtitle': 'SK Sahid YT', 'url': 'https://youtube.com/@sk_sahidyt', 'coins': '15'},
+      'instagram': {'title': 'Follow Instagram', 'subtitle': 'SK Play Studio', 'url': 'https://www.instagram.com/', 'coins': '15'},
     };
     for (final entry in defaults.entries) {
       _channelTaskControllers[entry.key] = {
@@ -932,8 +932,9 @@ String _currentRewardDayKey() {
     }
     final reference = watchAndEarn ? _currentRewardDayKey() : (freeScrimMatch != null ? (freeScrimMatch['id'] ?? '').toString() : (channelTaskKey ?? ''));
     if (reference.isEmpty) { _msg('Reward task reference missing.'); return false; }
-    final uri = Uri.parse('$kDbUrl/activeRewardAdIntents/${widget.uid}.json?auth=${widget.token}');
     try {
+      final freshToken = await _freshAdminToken();
+      final uri = Uri.parse('$kDbUrl/activeRewardAdIntents/${widget.uid}.json?auth=$freshToken');
       final read = await http.get(uri).timeout(const Duration(seconds: 12));
       if (read.statusCode != 200) throw Exception('Intent read failed HTTP ${read.statusCode}');
       if (read.body != 'null') {
@@ -962,8 +963,15 @@ String _currentRewardDayKey() {
 
   Future<void> _cancelUnityRewardIntent() async {
     try {
-      await http.patch(
-        Uri.parse('$kDbUrl/activeRewardAdIntents/${widget.uid}.json?auth=${widget.token}'),
+      final freshToken = await _freshAdminToken();
+      final uri = Uri.parse('$kDbUrl/activeRewardAdIntents/${widget.uid}.json?auth=$freshToken');
+      final read = await http.get(uri).timeout(const Duration(seconds: 10));
+      if (read.statusCode != 200 || read.body == 'null') return;
+      final current = jsonDecode(read.body);
+      // Do not cancel an intent once the server has started processing it.
+      if (current is! Map || (current['status'] ?? '').toString().toUpperCase() != 'PENDING' ||
+          (current['processingOidHash'] ?? '').toString().isNotEmpty) return;
+      await http.patch(uri,
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({'status': 'CANCELLED'}),
       ).timeout(const Duration(seconds: 10));
