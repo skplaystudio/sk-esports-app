@@ -710,6 +710,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _unityInitStarted = true;
     UnityAds.init(
       gameId: '800451347',
+      // Production mode: Unity S2S callbacks require real ads, not test ads.
       testMode: false,
       onComplete: () { if (mounted) setState(() { _unityReady = true; _unityStatus = 'Unity Ads ready'; }); },
       onFailed: (error, message) { if (mounted) setState(() { _unityReady = false; _unityStatus = 'Unity Ads unavailable'; }); },
