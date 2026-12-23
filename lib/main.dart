@@ -819,8 +819,9 @@ class _HomeScreenState extends State<HomeScreen> {
       return _msg('Task already submitted or claimed. Refresh to check its status.');
     }
     final claimId = '${widget.uid}_${taskKey}_${DateTime.now().microsecondsSinceEpoch}';
+    final token = await _freshAdminToken();
     final res = await http.patch(
-      Uri.parse('$kDbUrl/userTaskClaims/${widget.uid}/$taskKey.json?auth=${widget.token}'),
+      Uri.parse('$kDbUrl/userTaskClaims/${widget.uid}/$taskKey.json?auth=$token'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({
         'status': 'PENDING', 'claimId': claimId,
@@ -1268,7 +1269,7 @@ String _currentRewardDayKey() {
           _watchAndEarnDateKey = rewardDayKey;
           _watchAndEarnCompletedToday = _rewardProgressCount(watchCountRes.body == 'null' ? null : jsonDecode(watchCountRes.body), rewardDayKey);
         }
-        final claimsRes = await http.get(Uri.parse('$kDbUrl/userTaskClaims/${widget.uid}.json?auth=${sessionToken}')).timeout(const Duration(seconds: 15));
+        final claimsRes = await http.get(Uri.parse('$kDbUrl/userTaskClaims/${widget.uid}.json?auth=$sessionToken')).timeout(const Duration(seconds: 15));
         if (claimsRes.statusCode == 200 && claimsRes.body != 'null') {
           _channelTaskClaims = Map<String, dynamic>.from(jsonDecode(claimsRes.body) as Map);
         } else if (claimsRes.statusCode == 200) {
