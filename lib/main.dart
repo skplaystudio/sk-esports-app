@@ -940,8 +940,38 @@ String _currentRewardDayKey() {
       if (read.body != 'null') {
         final old = jsonDecode(read.body);
         if (old is Map && (old['status'] ?? '').toString().toUpperCase() == 'PENDING') {
-          _msg('Pichhla rewarded ad server verification mein pending hai. Thodi der baad refresh karein.');
-          return false;
+          final processingHash = (old['processingOidHash'] ?? '').toString();
+          final createdAt = int.tryParse((old['createdAt'] ?? 0).toString()) ?? 0;
+          final ageMs = DateTime.now().millisecondsSinceEpoch - createdAt;
+          var canRecover = false;
+          // Recover only a stale processing lock with no callback receipt.
+          if (processingHash.isNotEmpty && ageMs >= const Duration(minutes: 15).inMilliseconds) {
+            final receiptUri = Uri.parse(
+              '\$kDbUrl/unityCallbackReceipts/\${widget.uid}/\$processingHash.json?auth=\$freshToken',
+            );
+            final receiptRead = await http.get(receiptUri).timeout(const Duration(seconds: 12));
+            if (receiptRead.statusCode != 200) {
+              throw Exception('Reward receipt check failed HTTP \${receiptRead.statusCode}');
+            }
+            canRecover = receiptRead.body == 'null';
+          }
+          if (canRecover) {
+            final recover = await http.patch(
+              uri,
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode({
+                'status': 'FAILED',
+                'recoveredAt': DateTime.now().millisecondsSinceEpoch,
+                'recoveryReason': 'stale_processing_without_receipt',
+              }),
+            ).timeout(const Duration(seconds: 12));
+            if (recover.statusCode < 200 || recover.statusCode >= 300) {
+              throw Exception('Stuck reward recovery failed HTTP \${recover.statusCode}');
+            }
+          } else {
+            _msg('Pichhla rewarded ad server verification mein pending hai. Thodi der baad refresh karein.');
+            return false;
+          }
         }
       }
       final intentId = '${widget.uid}_${DateTime.now().microsecondsSinceEpoch}';
