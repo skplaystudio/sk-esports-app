@@ -956,17 +956,21 @@ String _currentRewardDayKey() {
             canRecover = receiptRead.body == 'null';
           }
           if (canRecover) {
-            final recover = await http.patch(
-              uri,
-              headers: {'Content-Type': 'application/json'},
-              body: jsonEncode({
-                'status': 'FAILED',
-                'recoveredAt': DateTime.now().millisecondsSinceEpoch,
-                'recoveryReason': 'stale_processing_without_receipt',
-              }),
-            ).timeout(const Duration(seconds: 12));
-            if (recover.statusCode < 200 || recover.statusCode >= 300) {
+            final recover = await http.post(
+              Uri.parse('https://sk-esports-reward-api.sahidkhanmewati02.workers.dev/reward/recover-stuck-intent'),
+              headers: {
+                'Authorization': 'Bearer $freshToken',
+                'Content-Type': 'application/json',
+              },
+              body: jsonEncode({'uid': widget.uid, 'apiKey': kApiKey}),
+            ).timeout(const Duration(seconds: 15));
+            if (recover.statusCode != 200) {
               throw Exception('Stuck reward recovery failed HTTP ${recover.statusCode}');
+            }
+            final recoveryResult = jsonDecode(recover.body);
+            if (recoveryResult is! Map || recoveryResult['recovered'] != true) {
+              _msg('Pichhla rewarded ad abhi verify ho raha hai. Thodi der baad refresh karein.');
+              return false;
             }
           } else {
             _msg('Pichhla rewarded ad server verification mein pending hai. Thodi der baad refresh karein.');
