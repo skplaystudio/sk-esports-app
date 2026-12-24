@@ -517,6 +517,10 @@ class _HomeScreenState extends State<HomeScreen> {
   Map<String, dynamic> _adLimits = {'watchAndEarnDailyCap': 10, 'freeScrimAdsRequired': 3, 'taskClaimAdsUnlimited': true};
   int _watchAndEarnCompletedToday = 0;
   String _watchAndEarnDateKey = '';
+  bool _watchProgressLoaded = false;
+  int _watchStreamGeneration = 0;
+  http.Client? _watchStreamClient;
+  Timer? _watchReconnectTimer;
   final _watchCapController = TextEditingController(text: '10');
   final _freeScrimRequiredController = TextEditingController(text: '3');
   final _referralBonusController = TextEditingController(text: '250');
@@ -556,9 +560,13 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _matchTicker = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted) setState(() => _clock = DateTime.now()); });
+    _matchTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      if (_watchAndEarnDateKey != _currentRewardDayKey()) _startWatchProgressStream();
+      setState(() => _clock = DateTime.now());
+    });
     _initChannelTaskControllers();
-    _watchAndEarnDateKey = _currentRewardDayKey();
+    _startWatchProgressStream();
     _sync();
     _channelTaskConfigTicker = Timer.periodic(const Duration(seconds: 25), (_) => _refreshOfficialTasks());
   }
@@ -566,6 +574,9 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _matchTicker?.cancel();
+    _watchStreamGeneration++;
+    _watchReconnectTimer?.cancel();
+    _watchStreamClient?.close();
     _channelTaskConfigTicker?.cancel();
     _rewardPollTimer?.cancel();
     _upiC.dispose(); _qrC.dispose(); _joinAdUrlController.dispose(); _roomAdUrlController.dispose(); _promoImageUrlController.dispose(); _promoClickUrlController.dispose(); _adsterraBannerCodeController.dispose();
@@ -851,36 +862,86 @@ String _currentRewardDayKey() {
     return '${rewardDay.year.toString().padLeft(4, '0')}${rewardDay.month.toString().padLeft(2, '0')}${rewardDay.day.toString().padLeft(2, '0')}';
   }
 
-  // The Worker is the only writer for verified Watch & Earn progress.
-  // The app reads the same UID/date-keyed RTDB node and never increments it locally.
-  Future<void> _refreshRewardState() async {
+  // Firebase RTDB REST streaming is the onValue equivalent for this REST-only app.
+  // Subscribe to exactly the same UID/day child that the Worker increments.
+  void _startWatchProgressStream() {
+    final dayKey = _currentRewardDayKey();
+    final generation = ++_watchStreamGeneration;
+    _watchReconnectTimer?.cancel();
+    _watchStreamClient?.close();
+    _watchStreamClient = null;
+    if (_watchAndEarnDateKey != dayKey || !_watchProgressLoaded) {
+      setState(() {
+        _watchAndEarnDateKey = dayKey;
+        _watchProgressLoaded = false;
+      });
+    }
+    unawaited(_listenWatchProgress(dayKey, generation));
+  }
+
+  Future<void> _listenWatchProgress(String dayKey, int generation) async {
+    final client = http.Client();
+    _watchStreamClient = client;
     try {
-      Future<List<http.Response>> readState(String token) => Future.wait<http.Response>([
-        http.get(Uri.parse('$kDbUrl/users/${widget.uid}/coins.json?auth=$token')).timeout(const Duration(seconds: 12)),
-        http.get(Uri.parse('$kDbUrl/watchAndEarnProgress/${widget.uid}.json?auth=$token')).timeout(const Duration(seconds: 12)),
-      ]);
-
-      var responses = await readState(widget.token);
-      if (responses.any((response) => response.statusCode == 401)) {
-        final freshToken = await _freshAdminToken();
-        responses = await readState(freshToken);
-      }
-      if (responses[0].statusCode != 200 || responses[1].statusCode != 200) return;
-
-      final coinValue = responses[0].body.trim() == 'null' ? 0 : _num(jsonDecode(responses[0].body));
-      final dayKey = _currentRewardDayKey();
-      final progressData = responses[1].body.trim() == 'null' ? null : jsonDecode(responses[1].body);
-      final count = _rewardProgressCount(progressData, dayKey);
-      if (!mounted) return;
-      if (_coins != coinValue || _watchAndEarnDateKey != dayKey || _watchAndEarnCompletedToday != count) {
-        setState(() {
-          _coins = coinValue;
-          _watchAndEarnDateKey = dayKey;
-          _watchAndEarnCompletedToday = count;
-        });
+      final token = await _freshAdminToken();
+      if (!mounted || generation != _watchStreamGeneration) return;
+      final request = http.Request('GET', Uri.parse(
+        '$kDbUrl/watchAndEarnProgress/${widget.uid}/$dayKey.json?auth=$token',
+      ));
+      request.headers['Accept'] = 'text/event-stream';
+      final response = await client.send(request).timeout(const Duration(seconds: 15));
+      if (response.statusCode != 200) throw Exception('Watch progress HTTP ${response.statusCode}');
+      String event = '';
+      final data = <String>[];
+      await for (final line in response.stream.transform(utf8.decoder).transform(const LineSplitter())) {
+        if (!mounted || generation != _watchStreamGeneration) return;
+        if (line.isEmpty) {
+          if ((event == 'put' || event == 'patch') && data.isNotEmpty) {
+            final payload = jsonDecode(data.join('\n'));
+            if (payload is Map && payload['path'] == '/') {
+              final count = _rewardProgressCount(payload['data'], dayKey);
+              setState(() {
+                _watchAndEarnCompletedToday = count;
+                _watchProgressLoaded = true;
+              });
+            }
+          }
+          if (event == 'cancel' || event == 'auth_revoked') break;
+          event = '';
+          data.clear();
+        } else if (line.startsWith('event:')) {
+          event = line.substring(6).trim();
+        } else if (line.startsWith('data:')) {
+          data.add(line.substring(5).trimLeft());
+        }
       }
     } catch (_) {
-      // Keep the last confirmed values during a temporary network failure.
+      // Keep the last confirmed count while reconnecting; never invent a zero.
+    } finally {
+      client.close();
+      if (mounted && generation == _watchStreamGeneration) {
+        if (identical(_watchStreamClient, client)) _watchStreamClient = null;
+        _watchReconnectTimer = Timer(const Duration(seconds: 2), () {
+          if (mounted && generation == _watchStreamGeneration) {
+            unawaited(_listenWatchProgress(dayKey, generation));
+          }
+        });
+      }
+    }
+  }
+
+  Future<void> _refreshRewardState() async {
+    try {
+      Future<http.Response> readCoins(String token) => http.get(
+        Uri.parse('$kDbUrl/users/${widget.uid}/coins.json?auth=$token'),
+      ).timeout(const Duration(seconds: 12));
+      var response = await readCoins(widget.token);
+      if (response.statusCode == 401) response = await readCoins(await _freshAdminToken());
+      if (response.statusCode != 200 || !mounted) return;
+      final coins = response.body.trim() == 'null' ? 0 : _num(jsonDecode(response.body));
+      if (_coins != coins) setState(() => _coins = coins);
+    } catch (_) {
+      // Keep the last confirmed coin balance during a temporary network failure.
     }
   }
 
@@ -1310,12 +1371,6 @@ String _currentRewardDayKey() {
           }
         }
         _referredPlayers = referralRows;
-        final rewardDayKey = _currentRewardDayKey();
-        final watchCountRes = await http.get(Uri.parse('$kDbUrl/watchAndEarnProgress/${widget.uid}.json?auth=${sessionToken}')).timeout(const Duration(seconds: 12));
-        if (watchCountRes.statusCode == 200) {
-          _watchAndEarnDateKey = rewardDayKey;
-          _watchAndEarnCompletedToday = _rewardProgressCount(watchCountRes.body == 'null' ? null : jsonDecode(watchCountRes.body), rewardDayKey);
-        }
         final claimsRes = await http.get(Uri.parse('$kDbUrl/userTaskClaims/${widget.uid}.json?auth=$sessionToken')).timeout(const Duration(seconds: 15));
         if (claimsRes.statusCode == 200 && claimsRes.body != 'null') {
           _channelTaskClaims = Map<String, dynamic>.from(jsonDecode(claimsRes.body) as Map);
@@ -1847,8 +1902,8 @@ String _currentRewardDayKey() {
           const Row(children:[Icon(Icons.play_circle_fill,color:Color(0xFF10B981)),SizedBox(width:8),Text('WATCH ADS & EARN COINS',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w900))]),
           if (kDebugMode) ...[const SizedBox(height:8),Text(_unityStatus,style:const TextStyle(color:Color(0xFF94A3B8),fontSize:11))],
           const SizedBox(height:10),
-          SizedBox(width:double.infinity,child:ElevatedButton.icon(onPressed:_unityLoading?null:() => _showUnityRewarded(watchAndEarn: true),icon:const Icon(Icons.play_arrow),label:Text(_unityLoading?'LOADING...':'WATCH ADS & EARN COINS'),style:ElevatedButton.styleFrom(backgroundColor:const Color(0xFF10B981),foregroundColor:Colors.black))),
-          Text('Today: $_watchAndEarnCompletedToday/${_num(_adLimits['watchAndEarnDailyCap']).toInt()} ads • Reset 5:00 AM IST',style:const TextStyle(color:Color(0xFF94A3B8),fontSize:10)),
+          SizedBox(width:double.infinity,child:ElevatedButton.icon(onPressed:_unityLoading||!_watchProgressLoaded?null:() => _showUnityRewarded(watchAndEarn: true),icon:const Icon(Icons.play_arrow),label:Text(_unityLoading?'LOADING...':'WATCH ADS & EARN COINS'),style:ElevatedButton.styleFrom(backgroundColor:const Color(0xFF10B981),foregroundColor:Colors.black))),
+          Text('Today: ${_watchProgressLoaded ? _watchAndEarnCompletedToday.toString() : "…"}/${_num(_adLimits['watchAndEarnDailyCap']).toInt()} ads • Reset 5:00 AM IST',style:const TextStyle(color:Color(0xFF94A3B8),fontSize:10)),
           if (kDebugMode) Text('Cooldown: ${cooldown.toInt()}s • Cooldown: ${cooldown.toInt()}s • Game ID: 800451347 • ${_unityStatus}',style:const TextStyle(color:Color(0xFF94A3B8),fontSize:10)),
 
         ])),
