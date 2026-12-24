@@ -870,11 +870,9 @@ String _currentRewardDayKey() {
     _watchReconnectTimer?.cancel();
     _watchStreamClient?.close();
     _watchStreamClient = null;
-    if (_watchAndEarnDateKey != dayKey || !_watchProgressLoaded) {
-      setState(() {
-        _watchAndEarnDateKey = dayKey;
-        _watchProgressLoaded = false;
-      });
+    if (_watchAndEarnDateKey != dayKey) {
+      _watchAndEarnDateKey = dayKey;
+      _watchProgressLoaded = false;
     }
     unawaited(_listenWatchProgress(dayKey, generation));
   }
