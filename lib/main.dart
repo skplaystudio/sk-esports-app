@@ -1871,19 +1871,6 @@ String _currentRewardDayKey() {
       ))))),
       const SizedBox(height:12),
       if(_earnTab==0)...[
-        Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFF123B35),Color(0xFF0D141F)]),borderRadius:BorderRadius.circular(15),border:Border.all(color:const Color(0xFF1D4B45))),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          const Row(children:[Icon(Icons.people_alt,color:Color(0xFF10B981)),SizedBox(width:8),Text('REFER & EARN',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w900))]),
-          const SizedBox(height:10),
-          Row(children:[
-            Expanded(child:Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:Colors.black.withOpacity(.22),borderRadius:BorderRadius.circular(10)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-              Text('YOUR REFERRAL CODE',style:TextStyle(color:Color(0xFF94A3B8),fontSize:9,fontWeight:FontWeight.bold)),
-              SizedBox(height:4),Text('SKSAHID',style:TextStyle(color:Color(0xFFF59E0B),fontSize:20,fontWeight:FontWeight.w900,letterSpacing:1.4)),
-            ]))),
-            const SizedBox(width:8),
-            ElevatedButton.icon(onPressed:() async{await Clipboard.setData(const ClipboardData(text:'SKSAHID'));if(mounted)_msg('Referral code copied!');},icon:const Icon(Icons.copy,size:15),label:const Text('COPY'),style:ElevatedButton.styleFrom(backgroundColor:const Color(0xFF10B981),foregroundColor:Colors.black)),
-          ]),
-        ])),
-        const SizedBox(height:14),
         const Text('OFFICIAL CHANNEL TASKS',style:TextStyle(color:Color(0xFF38BDF8),fontWeight:FontWeight.w900,letterSpacing:.6)),
         const SizedBox(height:9),...official.where((key) => _channelTasks[key]?['enabled'] == true).map(officialCard),
         const SizedBox(height:8),
@@ -1975,6 +1962,19 @@ String _currentRewardDayKey() {
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 90),
       children: [
+        Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFF123B35),Color(0xFF0D141F)]),borderRadius:BorderRadius.circular(15),border:Border.all(color:const Color(0xFF1D4B45))),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Row(children:[Icon(Icons.people_alt,color:Color(0xFF10B981)),SizedBox(width:8),Text('REFER & EARN',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w900))]),
+          const SizedBox(height:10),
+          Row(children:[
+            Expanded(child:Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:Colors.black.withOpacity(.22),borderRadius:BorderRadius.circular(10)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Text('YOUR REFERRAL CODE',style:TextStyle(color:Color(0xFF94A3B8),fontSize:9,fontWeight:FontWeight.bold)),
+              SizedBox(height:4),Text('SKSAHID',style:TextStyle(color:Color(0xFFF59E0B),fontSize:20,fontWeight:FontWeight.w900,letterSpacing:1.4)),
+            ]))),
+            const SizedBox(width:8),
+            ElevatedButton.icon(onPressed:() async{await Clipboard.setData(const ClipboardData(text:'SKSAHID'));if(mounted)_msg('Referral code copied!');},icon:const Icon(Icons.copy,size:15),label:const Text('COPY'),style:ElevatedButton.styleFrom(backgroundColor:const Color(0xFF10B981),foregroundColor:Colors.black)),
+          ]),
+        ])),
+        const SizedBox(height:14),
         Container(
           padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
           decoration: BoxDecoration(
@@ -4953,7 +4953,7 @@ String _currentRewardDayKey() {
                     if (joined && _slotNumberFor(m, widget.uid) > 0) Padding(padding: const EdgeInsets.only(top: 3), child: Text('YOUR SLOT #${_slotNumberFor(m, widget.uid)}', style: const TextStyle(color: Color(0xFF10B981), fontSize: 9, fontWeight: FontWeight.bold))),
                   ])),
                   const SizedBox(width: 10),
-                  ElevatedButton(style: ElevatedButton.styleFrom(minimumSize: const Size(76, 38), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), backgroundColor: joined ? const Color(0xFF10B981) : const Color(0xFFF59E0B), foregroundColor: Colors.black), onPressed: (joined || isFull || closed || _isMatchCompleted(m)) ? null : () => _startJoinAd(m), child: Text(joined ? 'JOINED' : (closed ? 'CLOSED' : (isFull ? 'FULL' : 'JOIN ₹${m['fee']}')), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 11))),
+                  ElevatedButton(style: ElevatedButton.styleFrom(minimumSize: const Size(76, 38), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), backgroundColor: joined ? const Color(0xFF10B981) : const Color(0xFFF59E0B), foregroundColor: Colors.black), onPressed: (joined || isFull || closed || _isMatchCompleted(m)) ? null : () => _startJoinAd(m), child: Text(joined ? 'JOINED' : (closed ? 'CLOSED' : (isFull ? 'FULL' : ((_num(m['fee']) == 0 || (m['mode'] ?? '').toString().toLowerCase().contains('free')) ? 'WATCH ${_num(_adLimits['freeScrimAdsRequired']).toInt().clamp(1, 20)} ADS & JOIN' : 'JOIN ₹${m['fee']}'))), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 11))),
                 ]),
               ]),
             ),
