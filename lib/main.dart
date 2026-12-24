@@ -1053,7 +1053,12 @@ String _currentRewardDayKey() {
             if (mounted) {
               setState(() { _unityLoading = false; _unityStatus = 'Ad completed • waiting for Unity server verification'; });
               _startRewardStatePolling();
-              _msg('Ad completed. Unity server verification ke baad coins aur daily counter automatically update honge.');
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(const SnackBar(
+                  content: Text('Ad completed! Coins updating...'),
+                  duration: Duration(seconds: 2),
+                ));
             }
           },
           onFailed: (_, error, message) {
