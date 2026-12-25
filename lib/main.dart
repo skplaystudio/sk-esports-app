@@ -768,13 +768,14 @@ class _HomeScreenState extends State<HomeScreen> {
           final claims = claimsResponse.body == 'null' ? <String, dynamic>{} : Map<String, dynamic>.from(jsonDecode(claimsResponse.body) as Map);
           if (tasksResponse.statusCode == 200 && tasksResponse.body != 'null') {
             final tasks = Map<String, dynamic>.from(jsonDecode(tasksResponse.body) as Map);
-            for (final key in const ['telegram', 'youtube', 'instagram']) {
+            for (final key in const ['telegram', 'telegram_join', 'youtube', 'youtube_subscribe', 'instagram', 'instagram_follow']) {
               final mirror = tasks[key];
               if (mirror is Map) {
                 final mirrored = Map<String, dynamic>.from(mirror);
                 if ((mirrored['status'] ?? '').toString().toUpperCase() == 'CLAIMED' || mirrored['claimed'] == true) {
-                  final existing = claims[key] is Map ? Map<String, dynamic>.from(claims[key]) : <String, dynamic>{};
-                  claims[key] = {...existing, ...mirrored, 'status': 'CLAIMED', 'claimed': true};
+                  final canonical = key.startsWith('telegram') ? 'telegram' : key.startsWith('youtube') ? 'youtube' : 'instagram';
+                  final existing = claims[canonical] is Map ? Map<String, dynamic>.from(claims[canonical]) : <String, dynamic>{};
+                  claims[canonical] = {...existing, ...mirrored, 'status': 'CLAIMED', 'claimed': true};
                 }
               }
             }
@@ -1385,13 +1386,25 @@ String _currentRewardDayKey() {
         }
         _referredPlayers = referralRows;
         final claimsRes = await http.get(Uri.parse('$kDbUrl/userTaskClaims/${widget.uid}.json?auth=$sessionToken')).timeout(const Duration(seconds: 15));
-        if (claimsRes.statusCode == 200 && claimsRes.body != 'null') {
-          _channelTaskClaims = Map<String, dynamic>.from(jsonDecode(claimsRes.body) as Map);
-        } else if (claimsRes.statusCode == 200) {
-          _channelTaskClaims = {};
-        } else {
-          throw Exception('Official task status read failed (HTTP ${claimsRes.statusCode}).');
+        final tasksRes = await http.get(Uri.parse('$kDbUrl/users/${widget.uid}/tasks.json?auth=$sessionToken')).timeout(const Duration(seconds: 15));
+        if (claimsRes.statusCode != 200) throw Exception('Official task status read failed (HTTP ${claimsRes.statusCode}).');
+        if (tasksRes.statusCode != 200) throw Exception('Permanent task status read failed (HTTP ${tasksRes.statusCode}).');
+        final mergedClaims = claimsRes.body == 'null' ? <String, dynamic>{} : Map<String, dynamic>.from(jsonDecode(claimsRes.body) as Map);
+        if (tasksRes.body != 'null') {
+          final permanentTasks = Map<String, dynamic>.from(jsonDecode(tasksRes.body) as Map);
+          for (final key in const ['telegram', 'telegram_join', 'youtube', 'youtube_subscribe', 'instagram', 'instagram_follow']) {
+            final value = permanentTasks[key];
+            if (value is Map) {
+              final record = Map<String, dynamic>.from(value);
+              if (record['claimed'] == true || (record['status'] ?? '').toString().toUpperCase() == 'CLAIMED') {
+                final canonical = key.startsWith('telegram') ? 'telegram' : key.startsWith('youtube') ? 'youtube' : 'instagram';
+                final existing = mergedClaims[canonical] is Map ? Map<String, dynamic>.from(mergedClaims[canonical]) : <String, dynamic>{};
+                mergedClaims[canonical] = {...existing, ...record, 'status': 'CLAIMED', 'claimed': true};
+              }
+            }
+          }
         }
+        _channelTaskClaims = mergedClaims;
       }
       _aboutLinksC.text = _aboutLinks.map((e) => e['label'].toString() + ' | ' + e['url'].toString()).join('\n');
       _rulesC.text = _rulesText;
