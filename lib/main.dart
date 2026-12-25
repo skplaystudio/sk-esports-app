@@ -988,10 +988,10 @@ String _currentRewardDayKey() {
       final key = channelTaskKey ?? '';
       final normalizedKey = key.toLowerCase();
       final disabled = normalizedKey.contains('youtube') ? _adLimits['youtubeTaskAdsEnabled'] == false : normalizedKey.contains('telegram') ? _adLimits['telegramTaskAdsEnabled'] == false : _adLimits['otherTaskAdsEnabled'] == false;
-      if (disabled) { _msg('This task rewarded ad is currently disabled by Admin.'); return false; }
+      if (disabled) { _msg('This task rewarded ad is currently disabled by Admin.'); return null; }
     }
     final reference = watchAndEarn ? _currentRewardDayKey() : (freeScrimMatch != null ? (freeScrimMatch['id'] ?? '').toString() : (channelTaskKey ?? ''));
-    if (reference.isEmpty) { _msg('Reward task reference missing.'); return false; }
+    if (reference.isEmpty) { _msg('Reward task reference missing.'); return null; }
     try {
       final freshToken = await _freshAdminToken();
       final intentId = '${DateTime.now().microsecondsSinceEpoch}${math.Random.secure().nextInt(100000000).toString().padLeft(8, '0')}';
@@ -1081,7 +1081,7 @@ String _currentRewardDayKey() {
             }
           },
           onFailed: (_, error, message) {
-            _cancelUnityRewardIntent();
+            _cancelUnityRewardIntent(intentId);
             if (mounted) { setState(() { _unityLoading = false; _unityStatus = 'Ad failed'; }); _msg('Ad failed. No reward; you can retry.'); }
           },
         );
