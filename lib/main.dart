@@ -1038,6 +1038,10 @@ String _currentRewardDayKey() {
       };
       final write = await http.put(uri, headers: {'Content-Type': 'application/json'}, body: jsonEncode(record)).timeout(const Duration(seconds: 12));
       if (write.statusCode < 200 || write.statusCode >= 300) throw Exception('Intent save failed HTTP ${write.statusCode}: ${write.body}');
+      final verify = await http.get(uri).timeout(const Duration(seconds: 10));
+      if (verify.statusCode != 200 || verify.body.trim() == 'null') throw Exception('Intent readback failed HTTP ${verify.statusCode}');
+      final saved = Map<String, dynamic>.from(jsonDecode(verify.body) as Map);
+      if (saved['intentId'] != intentId || saved['reference'] != reference || saved['status'] != 'PENDING') throw Exception('Intent readback mismatch');
       return intentId;
     } catch (e) {
       _msg('Reward verification request start nahi hui: $e');
