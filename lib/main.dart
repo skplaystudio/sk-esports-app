@@ -807,6 +807,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openOfficialChannelTask(String taskKey) async {
+    if (mounted) ScaffoldMessenger.of(context).clearSnackBars();
     final task = _channelTasks[taskKey];
     if (task == null || task['enabled'] != true) return _msg('This task is currently disabled.');
     final current = _channelTaskClaims[taskKey] is Map
@@ -983,7 +984,39 @@ String _currentRewardDayKey() {
     }
   }
 
-  Future<void> _startRewardStatePolling({required String intentId, String? channelTaskKey}) async {
+  Future<bool> _rewardCredited(String intentId, String? task, int coinsBefore, int adsBefore, bool watch) async {
+    try {
+      final token = await _freshAdminToken();
+      final res = await http.get(Uri.parse('$kDbUrl/activeRewardAdIntents/${widget.uid}/$intentId.json?auth=$token'));
+      if (res.statusCode != 200 || res.body == 'null') return false;
+      final intent = jsonDecode(res.body);
+      if (intent['status'] == 'VERIFIED') return true;
+      final hash = (intent['oidHash'] ?? intent['processingOidHash'] ?? '').toString();
+      if (hash.isNotEmpty) {
+        final r = await http.get(Uri.parse('$kDbUrl/unityCallbackReceipts/${widget.uid}/$hash.json?auth=$token'));
+        if (r.statusCode == 200 && r.body != 'null') {
+          final receipt = jsonDecode(r.body);
+          if (receipt['status'] == 'COMPLETED' || receipt['status'] == 'CREDITED') return true;
+        }
+      }
+      if (task != null) {
+        await _refreshOfficialTasks();
+        final state = _channelTaskClaims[task];
+        if (state is Map && (state['claimed'] == true || state['status'] == 'CLAIMED')) return true;
+      }
+      if (watch && _activeRewardPolls == 1) {
+        final c = await http.get(Uri.parse('$kDbUrl/users/${widget.uid}/coins.json?auth=$token'));
+        final d = await http.get(Uri.parse('$kDbUrl/watchAndEarnProgress/${widget.uid}/${_currentRewardDayKey()}.json?auth=$token'));
+        if (c.statusCode == 200 && d.statusCode == 200 && _num(jsonDecode(c.body)) > coinsBefore && _rewardProgressCount(jsonDecode(d.body), _currentRewardDayKey()) > adsBefore) return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  int _activeRewardPolls = 0;
+  Future<void> _startRewardStatePolling({required String intentId, String? channelTaskKey, required int coinsBefore, required int adsBefore, required bool watch}) async {
+    _activeRewardPolls++;
+    try {
     _rewardPollTimer?.cancel();
     for (var attempt = 0; attempt < 15 && mounted; attempt++) {
       await _refreshRewardState();
@@ -992,9 +1025,9 @@ String _currentRewardDayKey() {
         final uri = Uri.parse('$kDbUrl/activeRewardAdIntents/${widget.uid}/$intentId.json?auth=$token');
         final response = await http.get(uri).timeout(const Duration(seconds: 10));
         if (response.statusCode != 200) {
-          if (attempt == 14 && mounted) _msg('Reward status check failed (HTTP ${response.statusCode}). Coins tab refresh karein; claim retry available hai.');
+          if (attempt == 14 && mounted) _msg(await _rewardCredited(intentId, channelTaskKey, coinsBefore, adsBefore, watch) ? 'Reward credited successfully!' : 'Reward status check failed (HTTP ${response.statusCode}). Coins tab refresh karein; claim retry available hai.');
         } else if (response.body.trim() == 'null') {
-          if (attempt == 14 && mounted) _msg('Reward intent Firebase mein nahi mila. Unity callback record nahi hua; CLAIM dobara try karein.');
+          if (attempt == 14 && mounted) _msg(await _rewardCredited(intentId, channelTaskKey, coinsBefore, adsBefore, watch) ? 'Reward credited successfully!' : 'Reward intent Firebase mein nahi mila. Unity callback record nahi hua; CLAIM dobara try karein.');
         } else {
           final intent = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
           final status = (intent['status'] ?? '').toString().toUpperCase();
@@ -1007,20 +1040,21 @@ String _currentRewardDayKey() {
           if (status == 'FAILED' || status == 'CANCELLED') {
             if (channelTaskKey != null) await _refreshOfficialTasks();
             final reason = (intent['failureReason'] ?? intent['recoveryReason'] ?? 'Unity callback failed without a detailed reason').toString();
-            if (mounted) _msg('Reward verification failed: $reason. CLAIM unlocked; please retry.');
+            if (mounted) _msg(await _rewardCredited(intentId, channelTaskKey, coinsBefore, adsBefore, watch) ? 'Reward credited successfully!' : 'Reward verification failed: $reason. CLAIM unlocked; please retry.');
             return;
           }
           if (status == 'PENDING' && attempt == 14) {
             if (channelTaskKey != null) await _refreshOfficialTasks();
-            if (mounted) _msg('Unity S2S callback 30-second wait ke baad bhi nahi aaya. Coins credit nahi hue; CLAIM dobara try karein.');
+            if (mounted) _msg(await _rewardCredited(intentId, channelTaskKey, coinsBefore, adsBefore, watch) ? 'Reward credited successfully!' : 'Unity S2S callback 30-second wait ke baad bhi nahi aaya. Coins credit nahi hue; CLAIM dobara try karein.');
             return;
           }
         }
       } catch (e) {
-        if (attempt == 14 && mounted) _msg('Reward status read failed: $e. CLAIM dobara try karein.');
+        if (attempt == 14 && mounted) _msg(await _rewardCredited(intentId, channelTaskKey, coinsBefore, adsBefore, watch) ? 'Reward credited successfully!' : 'Reward status read failed: $e. CLAIM dobara try karein.');
       }
       await Future.delayed(const Duration(seconds: 2));
     }
+    } finally { _activeRewardPolls--; }
   }
 
   Future<void> _recordFreeScrimAd(Map match) async {
@@ -1097,6 +1131,7 @@ String _currentRewardDayKey() {
   }
 
   Future<void> _showUnityRewarded({String? channelTaskKey, Map? freeScrimMatch, bool watchAndEarn = false}) async {
+    if (mounted) ScaffoldMessenger.of(context).clearSnackBars();
     final placement = (_adsConfig['rewardedPlacementId'] ?? '').toString().trim();
     if (_adsConfig['rewardedEnabled'] != true || placement.isEmpty) return _msg('Rewarded Ads disabled or Placement ID missing.');
     if (!_unityReady) return _msg(_unityStatus);
@@ -1118,6 +1153,8 @@ String _currentRewardDayKey() {
       final required = _num(freeScrimMatch['requiredAds'] ?? _adLimits['freeScrimAdsRequired']).toInt().clamp(0, 20);
       if (required == 0 || progress >= required) return _join(freeScrimMatch);
     }
+    final coinsBefore = _coins;
+    final adsBefore = _watchAndEarnCompletedToday;
     final intentId = await _prepareUnityRewardIntent(channelTaskKey: channelTaskKey, freeScrimMatch: freeScrimMatch, watchAndEarn: watchAndEarn);
     if (intentId == null || !mounted) return;
     final encodedUid = base64Url.encode(utf8.encode(widget.uid)).replaceAll('=', '');
@@ -1137,7 +1174,7 @@ String _currentRewardDayKey() {
           onComplete: (_) {
             if (mounted) {
               setState(() { _unityLoading = false; _unityStatus = 'Ad completed • waiting for Unity server verification'; });
-              unawaited(_startRewardStatePolling(intentId: intentId, channelTaskKey: channelTaskKey));
+              unawaited(_startRewardStatePolling(intentId: intentId, channelTaskKey: channelTaskKey, coinsBefore: coinsBefore, adsBefore: adsBefore, watch: watchAndEarn));
               ScaffoldMessenger.of(context)
                 ..hideCurrentSnackBar()
                 ..showSnackBar(const SnackBar(
