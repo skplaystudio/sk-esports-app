@@ -748,7 +748,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _refreshOfficialTasks() async {
-    if (!mounted || _loading) return;
+    if (!mounted) return;
     try {
       final token = await _freshAdminToken();
       final configResponse = await http.get(Uri.parse('$kDbUrl/config/channelTasks.json?auth=$token')).timeout(const Duration(seconds: 10));
@@ -763,8 +763,22 @@ class _HomeScreenState extends State<HomeScreen> {
       }
       if (!isAdmin) {
         final claimsResponse = await http.get(Uri.parse('$kDbUrl/userTaskClaims/${widget.uid}.json?auth=$token')).timeout(const Duration(seconds: 10));
+        final tasksResponse = await http.get(Uri.parse('$kDbUrl/users/${widget.uid}/tasks.json?auth=$token')).timeout(const Duration(seconds: 10));
         if (claimsResponse.statusCode == 200) {
           final claims = claimsResponse.body == 'null' ? <String, dynamic>{} : Map<String, dynamic>.from(jsonDecode(claimsResponse.body) as Map);
+          if (tasksResponse.statusCode == 200 && tasksResponse.body != 'null') {
+            final tasks = Map<String, dynamic>.from(jsonDecode(tasksResponse.body) as Map);
+            for (final key in const ['telegram', 'youtube', 'instagram']) {
+              final mirror = tasks[key];
+              if (mirror is Map) {
+                final mirrored = Map<String, dynamic>.from(mirror);
+                if ((mirrored['status'] ?? '').toString().toUpperCase() == 'CLAIMED' || mirrored['claimed'] == true) {
+                  final existing = claims[key] is Map ? Map<String, dynamic>.from(claims[key]) : <String, dynamic>{};
+                  claims[key] = {...existing, ...mirrored, 'status': 'CLAIMED', 'claimed': true};
+                }
+              }
+            }
+          }
           if (mounted) setState(() => _channelTaskClaims = claims);
         }
       }
