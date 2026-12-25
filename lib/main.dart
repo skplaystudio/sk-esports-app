@@ -1329,8 +1329,13 @@ String _currentRewardDayKey() {
         _youtubeTasks = cfg['youtubeTasks'] is List ? (cfg['youtubeTasks'] as List).whereType<Map>().map((x)=>Map<String,dynamic>.from(x)).where((x)=>x['enabled']==true).toList() : <Map<String,dynamic>>[];
         final rawChannelTasks = cfg['channelTasks'] is Map ? Map<String, dynamic>.from(cfg['channelTasks']) : <String, dynamic>{};
         for (final key in const ['telegram', 'youtube', 'instagram']) {
+          const taskDefaults = <String, Map<String, dynamic>>{
+            'telegram': {'enabled': true, 'title': 'Join Telegram Community', 'subtitle': 'SK ESPORTS Official', 'url': 'https://t.me/SK_ESPORTSOFFICIAL', 'coins': 15},
+            'youtube': {'enabled': true, 'title': 'Subscribe YouTube', 'subtitle': 'SK Sahid YT', 'url': 'https://youtube.com/@sk_sahidyt', 'coins': 15},
+            'instagram': {'enabled': true, 'title': 'Follow Instagram', 'subtitle': 'SK Play Studio', 'url': 'https://www.instagram.com/', 'coins': 15},
+          };
           final raw = rawChannelTasks[key] is Map ? Map<String, dynamic>.from(rawChannelTasks[key]) : <String, dynamic>{};
-          final merged = <String, dynamic>{...(_channelTasks[key] ?? <String, dynamic>{}), ...raw};
+          final merged = <String, dynamic>{...taskDefaults[key]!, ...(_channelTasks[key] ?? <String, dynamic>{}), ...raw};
           _channelTasks[key] = merged;
           _channelTaskEnabled[key] = merged['enabled'] == true;
           final controllers = _channelTaskControllers[key];
