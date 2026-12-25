@@ -766,6 +766,21 @@ class _HomeScreenState extends State<HomeScreen> {
         final tasksResponse = await http.get(Uri.parse('$kDbUrl/users/${widget.uid}/tasks.json?auth=$token')).timeout(const Duration(seconds: 10));
         if (claimsResponse.statusCode == 200) {
           final claims = claimsResponse.body == 'null' ? <String, dynamic>{} : Map<String, dynamic>.from(jsonDecode(claimsResponse.body) as Map);
+          // Normalize legacy task IDs from the user's own claim ledger as well as
+          // the mirrored users/{uid}/tasks ledger. This keeps completed tasks locked
+          // even when an older client/Worker wrote telegram_join, youtube_subscribe,
+          // or instagram_follow instead of the canonical key.
+          for (final key in const ['telegram', 'telegram_join', 'youtube', 'youtube_subscribe', 'instagram', 'instagram_follow']) {
+            final record = claims[key];
+            if (record is Map) {
+              final saved = Map<String, dynamic>.from(record);
+              if ((saved['status'] ?? '').toString().toUpperCase() == 'CLAIMED' || saved['claimed'] == true) {
+                final canonical = key.startsWith('telegram') ? 'telegram' : key.startsWith('youtube') ? 'youtube' : 'instagram';
+                final existing = claims[canonical] is Map ? Map<String, dynamic>.from(claims[canonical]) : <String, dynamic>{};
+                claims[canonical] = {...existing, ...saved, 'status': 'CLAIMED', 'claimed': true};
+              }
+            }
+          }
           if (tasksResponse.statusCode == 200 && tasksResponse.body != 'null') {
             final tasks = Map<String, dynamic>.from(jsonDecode(tasksResponse.body) as Map);
             for (final key in const ['telegram', 'telegram_join', 'youtube', 'youtube_subscribe', 'instagram', 'instagram_follow']) {
@@ -1923,7 +1938,7 @@ String _currentRewardDayKey() {
       final pendingAt = _num(state['adCompletedAt']);
       final retryAvailable = pending && pendingAt > 0 && DateTime.now().millisecondsSinceEpoch - pendingAt >= 30000;
       final joined = status == 'JOINED';
-      final actionLabel = claimed ? 'CLAIMED' : pending ? (retryAvailable ? 'RETRY CLAIM' : 'VERIFYING') : joined ? 'CLAIM' : 'JOIN';
+      final actionLabel = claimed ? 'JOINED' : pending ? (retryAvailable ? 'RETRY CLAIM' : 'VERIFYING') : joined ? 'CLAIM' : 'JOIN';
       return Container(
         margin: const EdgeInsets.only(bottom:10),
         decoration: BoxDecoration(color:const Color(0xFF0D141F),border:Border.all(color:const Color(0xFF1D2F45)),borderRadius:BorderRadius.circular(14)),
