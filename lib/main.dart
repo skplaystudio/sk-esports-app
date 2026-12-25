@@ -965,7 +965,8 @@ String _currentRewardDayKey() {
     final matchId = (match['id'] ?? '').toString();
     if (matchId.isEmpty) return _msg('Scrim ID missing.');
     if (match['players'] is Map && (match['players'] as Map).containsKey(widget.uid)) return _msg('Aap is scrim mein pehle se joined hain.');
-    final required = _num(_adLimits['freeScrimAdsRequired']).toInt().clamp(1, 20);
+    final required = _num(match['requiredAds'] ?? _adLimits['freeScrimAdsRequired']).toInt().clamp(0, 20);
+    if (required == 0) return _join(match);
     try {
       final uri = Uri.parse('$kDbUrl/scrimAdProgress/${widget.uid}.json?auth=${widget.token}');
       final read = await http.get(uri).timeout(const Duration(seconds: 12));
@@ -981,7 +982,7 @@ String _currentRewardDayKey() {
     } catch (e) { _msg('Scrim ad progress save nahi hua: $e'); }
   }
 
-  Future<bool> _prepareUnityRewardIntent({String? channelTaskKey, Map? freeScrimMatch, bool watchAndEarn = false}) async {
+  Future<String?> _prepareUnityRewardIntent({String? channelTaskKey, Map? freeScrimMatch, bool watchAndEarn = false}) async {
     final type = watchAndEarn ? 'watch_and_earn' : (freeScrimMatch != null ? 'free_scrim' : 'channel_task');
     if (type == 'channel_task') {
       final key = channelTaskKey ?? '';
@@ -993,51 +994,8 @@ String _currentRewardDayKey() {
     if (reference.isEmpty) { _msg('Reward task reference missing.'); return false; }
     try {
       final freshToken = await _freshAdminToken();
-      final uri = Uri.parse('$kDbUrl/activeRewardAdIntents/${widget.uid}.json?auth=$freshToken');
-      final read = await http.get(uri).timeout(const Duration(seconds: 12));
-      if (read.statusCode != 200) throw Exception('Intent read failed HTTP ${read.statusCode}');
-      if (read.body != 'null') {
-        final old = jsonDecode(read.body);
-        if (old is Map && (old['status'] ?? '').toString().toUpperCase() == 'PENDING') {
-          final processingHash = (old['processingOidHash'] ?? '').toString();
-          final createdAt = int.tryParse((old['createdAt'] ?? 0).toString()) ?? 0;
-          final ageMs = DateTime.now().millisecondsSinceEpoch - createdAt;
-          var canRecover = false;
-          // Recover only a stale processing lock with no callback receipt.
-          if (processingHash.isNotEmpty && ageMs >= const Duration(minutes: 15).inMilliseconds) {
-            final receiptUri = Uri.parse(
-              '$kDbUrl/unityCallbackReceipts/${widget.uid}/$processingHash.json?auth=$freshToken',
-            );
-            final receiptRead = await http.get(receiptUri).timeout(const Duration(seconds: 12));
-            if (receiptRead.statusCode != 200) {
-              throw Exception('Reward receipt check failed HTTP ${receiptRead.statusCode}');
-            }
-            canRecover = receiptRead.body == 'null';
-          }
-          if (canRecover) {
-            final recover = await http.post(
-              Uri.parse('https://sk-esports-reward-api.sahidkhanmewati02.workers.dev/reward/recover-stuck-intent'),
-              headers: {
-                'Authorization': 'Bearer $freshToken',
-                'Content-Type': 'application/json',
-              },
-              body: jsonEncode({'uid': widget.uid, 'apiKey': kApiKey}),
-            ).timeout(const Duration(seconds: 15));
-            if (recover.statusCode != 200) {
-              throw Exception('Stuck reward recovery failed HTTP ${recover.statusCode}');
-            }
-            final recoveryResult = jsonDecode(recover.body);
-            if (recoveryResult is! Map || recoveryResult['recovered'] != true) {
-              _msg('Pichhla rewarded ad abhi verify ho raha hai. Thodi der baad refresh karein.');
-              return false;
-            }
-          } else {
-            _msg('Pichhla rewarded ad server verification mein pending hai. Thodi der baad refresh karein.');
-            return false;
-          }
-        }
-      }
-      final intentId = '${widget.uid}_${DateTime.now().microsecondsSinceEpoch}';
+      final intentId = '${DateTime.now().microsecondsSinceEpoch}${math.Random.secure().nextInt(100000000).toString().padLeft(8, '0')}';
+      final uri = Uri.parse('$kDbUrl/activeRewardAdIntents/${widget.uid}/$intentId.json?auth=$freshToken');
       final record = <String, dynamic>{
         'intentId': intentId,
         'type': type,
@@ -1047,17 +1005,17 @@ String _currentRewardDayKey() {
       };
       final write = await http.put(uri, headers: {'Content-Type': 'application/json'}, body: jsonEncode(record)).timeout(const Duration(seconds: 12));
       if (write.statusCode < 200 || write.statusCode >= 300) throw Exception('Intent save failed HTTP ${write.statusCode}: ${write.body}');
-      return true;
+      return intentId;
     } catch (e) {
       _msg('Reward verification request start nahi hui: $e');
-      return false;
+      return null;
     }
   }
 
-  Future<void> _cancelUnityRewardIntent() async {
+  Future<void> _cancelUnityRewardIntent(String intentId) async {
     try {
       final freshToken = await _freshAdminToken();
-      final uri = Uri.parse('$kDbUrl/activeRewardAdIntents/${widget.uid}.json?auth=$freshToken');
+      final uri = Uri.parse('$kDbUrl/activeRewardAdIntents/${widget.uid}/$intentId.json?auth=$freshToken');
       final read = await http.get(uri).timeout(const Duration(seconds: 10));
       if (read.statusCode != 200 || read.body == 'null') return;
       final current = jsonDecode(read.body);
@@ -1091,11 +1049,13 @@ String _currentRewardDayKey() {
       if (progressRes.statusCode != 200) return _msg('Scrim ad progress load nahi hua. Retry karein.');
       final progressRaw = progressRes.body == 'null' ? null : jsonDecode(progressRes.body);
       final progress = _rewardProgressCount(progressRaw, (freeScrimMatch['id'] ?? '').toString());
-      final required = _num(_adLimits['freeScrimAdsRequired']).toInt().clamp(1, 20);
-      if (progress >= required) return _join(freeScrimMatch);
+      final required = _num(freeScrimMatch['requiredAds'] ?? _adLimits['freeScrimAdsRequired']).toInt().clamp(0, 20);
+      if (required == 0 || progress >= required) return _join(freeScrimMatch);
     }
-    final intentReady = await _prepareUnityRewardIntent(channelTaskKey: channelTaskKey, freeScrimMatch: freeScrimMatch, watchAndEarn: watchAndEarn);
-    if (!intentReady || !mounted) return;
+    final intentId = await _prepareUnityRewardIntent(channelTaskKey: channelTaskKey, freeScrimMatch: freeScrimMatch, watchAndEarn: watchAndEarn);
+    if (intentId == null || !mounted) return;
+    final encodedUid = base64Url.encode(utf8.encode(widget.uid)).replaceAll('=', '');
+    final callbackServerId = 'r${encodedUid}_$intentId';
     setState(() { _unityLoading = true; _unityStatus = 'Loading rewarded ad...'; });
     UnityAds.load(
       placementId: placement,
@@ -1103,9 +1063,9 @@ String _currentRewardDayKey() {
         if (!mounted) return;
         UnityAds.showVideoAd(
           placementId: loaded,
-          serverId: widget.uid,
+          serverId: callbackServerId,
           onSkipped: (_) {
-            _cancelUnityRewardIntent();
+            _cancelUnityRewardIntent(intentId);
             if (mounted) { setState(() { _unityLoading = false; _unityStatus = 'Ad skipped • no reward'; }); _msg('Ad skipped. No reward; try again.'); }
           },
           onComplete: (_) {
@@ -1115,7 +1075,7 @@ String _currentRewardDayKey() {
               ScaffoldMessenger.of(context)
                 ..hideCurrentSnackBar()
                 ..showSnackBar(const SnackBar(
-                  content: Text('Ad completed! Coins updating...'),
+                  content: Text('Ad completed! Verifying reward...'),
                   duration: Duration(seconds: 2),
                 ));
             }
@@ -3365,7 +3325,11 @@ String _currentRewardDayKey() {
 
   void _startJoinAd(Map m) {
     final isFreeScrim = _num(m['fee']) == 0 || (m['mode'] ?? '').toString().toLowerCase().contains('free');
-    if (isFreeScrim) { _showUnityRewarded(freeScrimMatch: m); }
+    if (isFreeScrim) {
+      final required = _num(m['requiredAds'] ?? _adLimits['freeScrimAdsRequired']).toInt().clamp(0, 20);
+      if (required == 0) { _join(m); return; }
+      _showUnityRewarded(freeScrimMatch: m);
+    }
     else { _showTimedAd(title: 'Sponsored Link', url: _joinAdUrl, seconds: 10, onContinue: () => _join(m)); }
   }
 
@@ -5025,7 +4989,7 @@ String _currentRewardDayKey() {
                     if (joined && _slotNumberFor(m, widget.uid) > 0) Padding(padding: const EdgeInsets.only(top: 3), child: Text('YOUR SLOT #${_slotNumberFor(m, widget.uid)}', style: const TextStyle(color: Color(0xFF10B981), fontSize: 9, fontWeight: FontWeight.bold))),
                   ])),
                   const SizedBox(width: 10),
-                  ElevatedButton(style: ElevatedButton.styleFrom(minimumSize: const Size(76, 38), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), backgroundColor: joined ? const Color(0xFF10B981) : const Color(0xFFF59E0B), foregroundColor: Colors.black), onPressed: (joined || isFull || closed || _isMatchCompleted(m)) ? null : () => _startJoinAd(m), child: Text(joined ? 'JOINED' : (closed ? 'CLOSED' : (isFull ? 'FULL' : ((_num(m['fee']) == 0 || (m['mode'] ?? '').toString().toLowerCase().contains('free')) ? 'WATCH ${_num(_adLimits['freeScrimAdsRequired']).toInt().clamp(1, 20)} ADS & JOIN' : 'JOIN ₹${m['fee']}'))), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 11))),
+                  ElevatedButton(style: ElevatedButton.styleFrom(minimumSize: const Size(76, 38), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), backgroundColor: joined ? const Color(0xFF10B981) : const Color(0xFFF59E0B), foregroundColor: Colors.black), onPressed: (joined || isFull || closed || _isMatchCompleted(m)) ? null : () => _startJoinAd(m), child: Text(joined ? 'JOINED' : (closed ? 'CLOSED' : (isFull ? 'FULL' : ((_num(m['fee']) == 0 || (m['mode'] ?? '').toString().toLowerCase().contains('free')) ? (_num(m['requiredAds'] ?? _adLimits['freeScrimAdsRequired']).toInt().clamp(0, 20) == 0 ? 'JOIN FREE' : 'WATCH ${_num(m['requiredAds'] ?? _adLimits['freeScrimAdsRequired']).toInt().clamp(0, 20)} ADS & JOIN') : 'JOIN ₹${m['fee']}'))), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 11))),
                 ]),
               ]),
             ),
