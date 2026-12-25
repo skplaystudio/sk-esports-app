@@ -1861,8 +1861,10 @@ String _currentRewardDayKey() {
       final enabled = task['enabled'] == true;
       final claimed = status == 'CLAIMED';
       final pending = status == 'PENDING';
+      final pendingAt = _num(state['adCompletedAt']);
+      final retryAvailable = pending && pendingAt > 0 && DateTime.now().millisecondsSinceEpoch - pendingAt >= 30000;
       final joined = status == 'JOINED';
-      final actionLabel = claimed ? 'CLAIMED' : pending ? 'VERIFYING' : joined ? 'CLAIM' : 'JOIN';
+      final actionLabel = claimed ? 'CLAIMED' : pending ? (retryAvailable ? 'RETRY CLAIM' : 'VERIFYING') : joined ? 'CLAIM' : 'JOIN';
       return Container(
         margin: const EdgeInsets.only(bottom:10),
         decoration: BoxDecoration(color:const Color(0xFF0D141F),border:Border.all(color:const Color(0xFF1D2F45)),borderRadius:BorderRadius.circular(14)),
@@ -1871,7 +1873,7 @@ String _currentRewardDayKey() {
           title:Text((task['title'] ?? taskKey).toString(),style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700)),
           subtitle:Text('${task['subtitle'] ?? ''} • +${_num(task['coins'])} Coins',style:const TextStyle(color:Color(0xFF94A3B8),fontSize:11)),
           trailing: ElevatedButton(
-            onPressed: !enabled || claimed || pending ? null : () => _openOfficialChannelTask(taskKey),
+            onPressed: !enabled || claimed || (pending && !retryAvailable) ? null : () => _openOfficialChannelTask(taskKey),
             style: ElevatedButton.styleFrom(backgroundColor: claimed ? const Color(0xFF334155) : const Color(0xFF10B981), foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(horizontal: 13)),
             child: Text(actionLabel, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 11)),
           ),
@@ -1914,7 +1916,7 @@ String _currentRewardDayKey() {
           const Row(children:[Icon(Icons.play_circle_fill,color:Color(0xFF10B981)),SizedBox(width:8),Text('WATCH ADS & EARN COINS',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w900))]),
           if (kDebugMode) ...[const SizedBox(height:8),Text(_unityStatus,style:const TextStyle(color:Color(0xFF94A3B8),fontSize:11))],
           const SizedBox(height:10),
-          SizedBox(width:double.infinity,child:ElevatedButton.icon(onPressed:_unityLoading||!_watchProgressLoaded?null:() => _showUnityRewarded(watchAndEarn: true),icon:const Icon(Icons.play_arrow),label:Text(_unityLoading?'LOADING...':'WATCH ADS & EARN COINS'),style:ElevatedButton.styleFrom(backgroundColor:const Color(0xFF10B981),foregroundColor:Colors.black))),
+          SizedBox(width:double.infinity,child:ElevatedButton.icon(onPressed:!_watchProgressLoaded?null:() => _showUnityRewarded(watchAndEarn: true),icon:const Icon(Icons.play_arrow),label:const Text('WATCH ADS & EARN COINS'),style:ElevatedButton.styleFrom(backgroundColor:const Color(0xFF10B981),foregroundColor:Colors.black))),
           Text('Today: ${_watchProgressLoaded ? _watchAndEarnCompletedToday.toString() : "…"}/${_num(_adLimits['watchAndEarnDailyCap']).toInt()} ads • Reset 5:00 AM IST',style:const TextStyle(color:Color(0xFF94A3B8),fontSize:10)),
           if (kDebugMode) Text('Cooldown: ${cooldown.toInt()}s • Cooldown: ${cooldown.toInt()}s • Game ID: 800451347 • ${_unityStatus}',style:const TextStyle(color:Color(0xFF94A3B8),fontSize:10)),
 
