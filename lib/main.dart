@@ -1032,6 +1032,7 @@ String _currentRewardDayKey() {
         'intentId': intentId,
         'type': type,
         'reference': reference,
+        if (type == 'channel_task') 'rewardCoins': _num(_channelTasks[channelTaskKey]?['coins']).toInt(),
         'createdAt': DateTime.now().millisecondsSinceEpoch,
         'status': 'PENDING',
       };
