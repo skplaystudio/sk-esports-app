@@ -812,7 +812,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final current = _channelTaskClaims[taskKey] is Map
         ? Map<String, dynamic>.from(_channelTaskClaims[taskKey]) : <String, dynamic>{};
     final status = (current['status'] ?? '').toString().toUpperCase();
-    if (status == 'CLAIMED') return _msg('This task is already claimed.');
+    if (status == 'CLAIMED' || current['claimed'] == true) return _msg('This task is already claimed.');
     if (status == 'PENDING') {
       final pendingAt = _num(current['adCompletedAt']);
       final age = pendingAt > 0 ? DateTime.now().millisecondsSinceEpoch - pendingAt : 0;
@@ -1405,6 +1405,18 @@ String _currentRewardDayKey() {
         if (claimsRes.statusCode != 200) throw Exception('Official task status read failed (HTTP ${claimsRes.statusCode}).');
         if (tasksRes.statusCode != 200) throw Exception('Permanent task status read failed (HTTP ${tasksRes.statusCode}).');
         final mergedClaims = claimsRes.body == 'null' ? <String, dynamic>{} : Map<String, dynamic>.from(jsonDecode(claimsRes.body) as Map);
+        // Normalize legacy task IDs from the primary claim ledger during initial login sync too.
+        for (final key in const ['telegram', 'telegram_join', 'youtube', 'youtube_subscribe', 'instagram', 'instagram_follow']) {
+          final value = mergedClaims[key];
+          if (value is Map) {
+            final record = Map<String, dynamic>.from(value);
+            if (record['claimed'] == true || (record['status'] ?? '').toString().toUpperCase() == 'CLAIMED') {
+              final canonical = key.startsWith('telegram') ? 'telegram' : key.startsWith('youtube') ? 'youtube' : 'instagram';
+              final existing = mergedClaims[canonical] is Map ? Map<String, dynamic>.from(mergedClaims[canonical]) : <String, dynamic>{};
+              mergedClaims[canonical] = {...existing, ...record, 'status': 'CLAIMED', 'claimed': true};
+            }
+          }
+        }
         if (tasksRes.body != 'null') {
           final permanentTasks = Map<String, dynamic>.from(jsonDecode(tasksRes.body) as Map);
           for (final key in const ['telegram', 'telegram_join', 'youtube', 'youtube_subscribe', 'instagram', 'instagram_follow']) {
@@ -1933,7 +1945,7 @@ String _currentRewardDayKey() {
       final state = _channelTaskClaims[taskKey] is Map ? Map<String, dynamic>.from(_channelTaskClaims[taskKey]) : <String, dynamic>{};
       final status = (state['status'] ?? '').toString().toUpperCase();
       final enabled = task['enabled'] == true;
-      final claimed = status == 'CLAIMED';
+      final claimed = status == 'CLAIMED' || state['claimed'] == true;
       final pending = status == 'PENDING';
       final pendingAt = _num(state['adCompletedAt']);
       final retryAvailable = pending && pendingAt > 0 && DateTime.now().millisecondsSinceEpoch - pendingAt >= 30000;
