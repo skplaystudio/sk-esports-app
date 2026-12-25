@@ -4356,6 +4356,8 @@ String _currentRewardDayKey() {
                 ? 'Saved Bank'
                 : 'New UPI';
     bool saveDefault = false, submitting = false;
+    String? coinRedeemRequestId;
+    int? pendingCoinRedeemAmount;
     int selected = isCode ? 1000 : isBgmi ? 15 : 50;
     const bgmiPackData = <int, Map<String, int>>{
       15: {'uc': 12, 'bonus': 1},
@@ -4482,7 +4484,10 @@ String _currentRewardDayKey() {
               if(isBgmi&&(_bgmiId.trim().isEmpty||!RegExp(r'^\\d{10,11}$').hasMatch(_bgmiId.trim())||_ign.trim().isEmpty||_bgmiId=='Not Set'))return _msg('Profile mein valid BGMI Name aur 10/11 digit BGMI ID set karein.');
               refresh(()=>submitting=true);
               try{
-                final now=DateTime.now().millisecondsSinceEpoch,id=DateTime.now().microsecondsSinceEpoch.toString();
+                final now=DateTime.now().millisecondsSinceEpoch;
+                if(isCode && pendingCoinRedeemAmount!=null && pendingCoinRedeemAmount!=selected)throw Exception('Pehle previous redeem amount retry karo.');
+                if(isCode){pendingCoinRedeemAmount=selected;coinRedeemRequestId??=DateTime.now().microsecondsSinceEpoch.toString();}
+                final id=isCode?coinRedeemRequestId!:DateTime.now().microsecondsSinceEpoch.toString();
                 final isCoinRedeem=isCode,amountInRupees=isCode?selected~/100:selected;
                 final payoutSnapshot=<String,dynamic>{
                   'type':payoutType,'upiId':payoutType=='UPI'?upi:'',
@@ -4494,6 +4499,15 @@ String _currentRewardDayKey() {
                   'bonusUc':isBgmi?bgmiPackData[selected]!['bonus']:0,
                   'packLabel':isBgmi?'${bgmiPackData[selected]!['uc']} UC + ${bgmiPackData[selected]!['bonus']} Bonus UC • ₹$selected':isCode?'$selected Coins':'Custom Cash ₹$selected',
                 };
+                if(isCoinRedeem){
+                  final token=await _freshAdminToken();
+                  final response=await http.post(Uri.parse('https://sk-esports-reward-api.sahidkhanmewati02.workers.dev/coins/redeem'),headers:{'Authorization':'Bearer $token','Content-Type':'application/json'},body:jsonEncode({'amount':selected,'requestId':id,'snapshot':payoutSnapshot,'ign':_ign})).timeout(const Duration(seconds:25));
+                  if(response.statusCode!=200)throw Exception('Redeem pending or failed. Retry the same request (HTTP ${response.statusCode}).');
+                  coinRedeemRequestId=null;pendingCoinRedeemAmount=null;
+                  await _sync();
+                  if(screenContext.mounted){Navigator.pop(screenContext);_msg('Redeem request submitted. Code will be delivered privately after approval.');}
+                  return;
+                }
                 final balanceRes=await http.get(Uri.parse('$kDbUrl/users/${widget.uid}/${isCoinRedeem?'coins':'wallet'}.json?auth=${widget.token}')).timeout(const Duration(seconds:15));
                 if(balanceRes.statusCode!=200)throw Exception('Wallet balance fetch failed');
                 final freshBalance=_num(jsonDecode(balanceRes.body));
