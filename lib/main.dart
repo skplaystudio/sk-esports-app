@@ -1811,7 +1811,8 @@ String _currentRewardDayKey() {
   Future<void> _showCoinConversion() async {
     final amountC=TextEditingController();
     String requestId='coin_'+DateTime.now().microsecondsSinceEpoch+'_'+math.Random.secure().nextInt(1<<32);
-    bool busy=false;
+    bool busy=false, initialLoad=false;
+    int? pendingAmount;
     List<Map<String,dynamic>> events=[];
     String error='';
     Future<void> load(void Function(void Function()) update) async {
@@ -1826,6 +1827,7 @@ String _currentRewardDayKey() {
     await showModalBottomSheet<void>(
       context:context,isScrollControlled:true,backgroundColor:const Color(0xFF0D141F),
       builder:(ctx)=>StatefulBuilder(builder:(ctx,update){
+        if(!initialLoad){initialLoad=true;Future.microtask(()=>load(update));}
         return Padding(padding:EdgeInsets.fromLTRB(20,20,20,MediaQuery.of(ctx).viewInsets.bottom+20),child:SafeArea(child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
           const Text('Convert & Coin History',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
           const SizedBox(height:12),Text('Balance: $_coins coins  •  ₹$_wallet'),
@@ -1836,6 +1838,8 @@ String _currentRewardDayKey() {
           SizedBox(width:double.infinity,child:FilledButton(onPressed:busy?null:() async {
             final amount=int.tryParse(amountC.text)??0;
             if(amount<1000||amount>_coins){update(()=>error='1000 ya usse zyada aur available balance tak coins daalo.');return;}
+            if(pendingAmount!=null && pendingAmount!=amount){update(()=>error='Pehle wahi amount retry karo; result confirm nahi hua hai.');return;}
+            pendingAmount=amount;
             update((){busy=true;error='';});
             try {
               final token=await _freshAdminToken();
@@ -1844,6 +1848,7 @@ String _currentRewardDayKey() {
               if(r.statusCode!=200) throw Exception(data['error']??'Conversion failed');
               if(mounted)setState((){_coins=_num(data['coins']);_wallet=_num(data['wallet']);});
               amountC.clear();
+              pendingAmount=null;
               requestId='coin_'+DateTime.now().microsecondsSinceEpoch+'_'+math.Random.secure().nextInt(1<<32);
               if(ctx.mounted)update(()=>error='Conversion successful');
               if(ctx.mounted)await load(update);
