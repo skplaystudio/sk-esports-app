@@ -1807,6 +1807,59 @@ String _currentRewardDayKey() {
     realC.dispose();nameC.dispose();bgmiC.dispose();upiC.dispose();holderC.dispose();accountC.dispose();ifscC.dispose();
   }
 
+
+  Future<void> _showCoinConversion() async {
+    final amountC=TextEditingController();
+    String requestId='coin_'+DateTime.now().microsecondsSinceEpoch+'_'+math.Random.secure().nextInt(1<<32);
+    bool busy=false;
+    List<Map<String,dynamic>> events=[];
+    String error='';
+    Future<void> load(void Function(void Function()) update) async {
+      try {
+        final token=await _freshAdminToken();
+        final r=await http.get(Uri.parse('https://sk-esports-reward-api.sahidkhanmewati02.workers.dev/coins/history'),headers:{'Authorization':'Bearer $token'}).timeout(const Duration(seconds:20));
+        if(r.statusCode!=200) throw Exception('History unavailable (HTTP ${r.statusCode})');
+        final data=jsonDecode(r.body) as Map;
+        update(()=>events=(data['events'] as List).map((e)=>Map<String,dynamic>.from(e as Map)).toList());
+      } catch(e){if(mounted) update(()=>error=e.toString());}
+    }
+    await showModalBottomSheet<void>(
+      context:context,isScrollControlled:true,backgroundColor:const Color(0xFF0D141F),
+      builder:(ctx)=>StatefulBuilder(builder:(ctx,update){
+        return Padding(padding:EdgeInsets.fromLTRB(20,20,20,MediaQuery.of(ctx).viewInsets.bottom+20),child:SafeArea(child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Text('Convert & Coin History',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
+          const SizedBox(height:12),Text('Balance: $_coins coins  •  ₹$_wallet'),
+          const Text('1000 coins = ₹10. Minimum 1000 coins.'),
+          TextField(controller:amountC,keyboardType:TextInputType.number,inputFormatters:[FilteringTextInputFormatter.digitsOnly],onChanged:(_)=>update((){}),decoration:const InputDecoration(labelText:'Coins to convert')),
+          Text('You receive ₹${((int.tryParse(amountC.text)??0)/100).toStringAsFixed(2)}'),
+          const SizedBox(height:10),
+          SizedBox(width:double.infinity,child:FilledButton(onPressed:busy?null:() async {
+            final amount=int.tryParse(amountC.text)??0;
+            if(amount<1000||amount>_coins){update(()=>error='1000 ya usse zyada aur available balance tak coins daalo.');return;}
+            update((){busy=true;error='';});
+            try {
+              final token=await _freshAdminToken();
+              final r=await http.post(Uri.parse('https://sk-esports-reward-api.sahidkhanmewati02.workers.dev/coins/convert'),headers:{'Authorization':'Bearer $token','Content-Type':'application/json'},body:jsonEncode({'amount':amount,'requestId':requestId})).timeout(const Duration(seconds:25));
+              final data=jsonDecode(r.body) as Map;
+              if(r.statusCode!=200) throw Exception(data['error']??'Conversion failed');
+              if(mounted)setState((){_coins=_num(data['coins']);_wallet=_num(data['wallet']);});
+              amountC.clear();
+              requestId='coin_'+DateTime.now().microsecondsSinceEpoch+'_'+math.Random.secure().nextInt(1<<32);
+              if(ctx.mounted)update(()=>error='Conversion successful');
+              if(ctx.mounted)await load(update);
+            } catch(e){if(ctx.mounted)update(()=>error=e.toString());}
+            finally{if(ctx.mounted)update(()=>busy=false);}
+          },child:Text(busy?'Processing…':'Convert to cash'))),
+          if(error.isNotEmpty) Text(error,style:const TextStyle(color:Color(0xFFF59E0B))),
+          const Divider(),Row(children:[const Expanded(child:Text('Coin history',style:TextStyle(fontWeight:FontWeight.bold))),TextButton(onPressed:()=>load(update),child:const Text('Refresh'))]),
+          if(events.isEmpty) const Text('No recorded coin history. Tap Refresh to load.'),
+          for(final e in events) ListTile(contentPadding:EdgeInsets.zero,title:Text(e['source'].toString()),subtitle:Text(DateTime.fromMillisecondsSinceEpoch(_num(e['createdAt'])).toLocal().toString().split('.').first),trailing:Text('${_num(e['coinAmount'])>0?'+':''}${e['coinAmount']} coins')),
+        ]))));
+      }),
+    );
+    amountC.dispose();
+  }
+
   Widget _headerPill(IconData icon, String value, Color accent) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
     decoration: BoxDecoration(color: const Color(0xFF131E2E), borderRadius: BorderRadius.circular(10), border: Border.all(color: const Color(0xFF1D2F45))),
@@ -5202,7 +5255,7 @@ String _currentRewardDayKey() {
             Text('SK ESPORTS', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900, letterSpacing: .8)),
             SizedBox(height: 3), Row(children: [Icon(Icons.verified, color: Color(0xFF10B981), size: 12), SizedBox(width: 4), Text('BGMI  •  LVL 30+ VERIFIED', style: TextStyle(color: Color(0xFF10B981), fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: .5))]),
           ])),
-          _headerPill(Icons.monetization_on, '$_coins', const Color(0xFFF59E0B)), const SizedBox(width: 6),
+          InkWell(onTap: _showCoinConversion, child: _headerPill(Icons.monetization_on, '$_coins', const Color(0xFFF59E0B))), const SizedBox(width: 6),
           _headerPill(Icons.account_balance_wallet, '₹$_wallet', const Color(0xFF10B981)),
           IconButton(icon: const Icon(Icons.notifications_none, color: Color(0xFF94A3B8)), onPressed: _sync, tooltip: 'Refresh'),
         ]))),
