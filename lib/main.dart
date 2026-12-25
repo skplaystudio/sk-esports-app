@@ -2016,7 +2016,7 @@ String _currentRewardDayKey() {
       ])),
       const SizedBox(height:12),
       Container(padding:const EdgeInsets.all(5),decoration:BoxDecoration(color:const Color(0xFF0D141F),border:Border.all(color:const Color(0xFF1D2F45)),borderRadius:BorderRadius.circular(13)),child:Row(children:List.generate(tabs.length,(i)=>Expanded(child:InkWell(
-        borderRadius:BorderRadius.circular(10),onTap:()=>setState(()=>_earnTab=i),
+        borderRadius:BorderRadius.circular(10),onTap:(){ ScaffoldMessenger.of(context).clearSnackBars(); setState(()=>_earnTab=i); },
         child:AnimatedContainer(duration:const Duration(milliseconds:180),padding:const EdgeInsets.symmetric(vertical:11,horizontal:3),decoration:BoxDecoration(color:_earnTab==i?const Color(0xFF10B981).withOpacity(.16):Colors.transparent,borderRadius:BorderRadius.circular(10)),
           child:Text(tabs[i],textAlign:TextAlign.center,style:TextStyle(fontSize:11,fontWeight:FontWeight.bold,color:_earnTab==i?const Color(0xFF10B981):const Color(0xFF94A3B8))),
         ),
@@ -5390,7 +5390,7 @@ String _currentRewardDayKey() {
         unselectedItemColor: const Color(0xFF64748B),
         selectedLabelStyle: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800),
         unselectedLabelStyle: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
-        onTap: (i) => setState(() => _tab = i),
+        onTap: (i) { ScaffoldMessenger.of(context).clearSnackBars(); setState(() => _tab = i); },
         items: const [
           BottomNavigationBarItem(icon: Icon(Icons.gamepad), label: 'Matches'),
           BottomNavigationBarItem(icon: Icon(Icons.task_alt), label: 'Earn'),
