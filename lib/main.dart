@@ -1810,7 +1810,7 @@ String _currentRewardDayKey() {
 
   Future<void> _showCoinConversion() async {
     final amountC=TextEditingController();
-    String requestId='coin_'+DateTime.now().microsecondsSinceEpoch+'_'+math.Random.secure().nextInt(1<<32);
+    String requestId='${DateTime.now().microsecondsSinceEpoch}${math.Random.secure().nextInt(100000000).toString().padLeft(8,'0')}';
     bool busy=false, initialLoad=false;
     int? pendingAmount;
     List<Map<String,dynamic>> events=[];
@@ -1849,7 +1849,7 @@ String _currentRewardDayKey() {
               if(mounted)setState((){_coins=_num(data['coins']);_wallet=_num(data['wallet']);});
               amountC.clear();
               pendingAmount=null;
-              requestId='coin_'+DateTime.now().microsecondsSinceEpoch+'_'+math.Random.secure().nextInt(1<<32);
+              requestId='${DateTime.now().microsecondsSinceEpoch}${math.Random.secure().nextInt(100000000).toString().padLeft(8,'0')}';
               if(ctx.mounted)update(()=>error='Conversion successful');
               if(ctx.mounted)await load(update);
             } catch(e){if(ctx.mounted)update(()=>error=e.toString());}
