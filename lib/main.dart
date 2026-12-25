@@ -953,22 +953,44 @@ String _currentRewardDayKey() {
     }
   }
 
-  void _startRewardStatePolling() {
+  Future<void> _startRewardStatePolling({required String intentId, String? channelTaskKey}) async {
     _rewardPollTimer?.cancel();
-    unawaited(_refreshRewardState());
-    var attempts = 0;
-    _rewardPollTimer = Timer.periodic(const Duration(seconds: 2), (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
+    for (var attempt = 0; attempt < 15 && mounted; attempt++) {
+      await _refreshRewardState();
+      try {
+        final token = await _freshAdminToken();
+        final uri = Uri.parse('$kDbUrl/activeRewardAdIntents/${widget.uid}/$intentId.json?auth=$token');
+        final response = await http.get(uri).timeout(const Duration(seconds: 10));
+        if (response.statusCode != 200) {
+          if (attempt == 14 && mounted) _msg('Reward status check failed (HTTP ${response.statusCode}). Coins tab refresh karein; claim retry available hai.');
+        } else if (response.body.trim() == 'null') {
+          if (attempt == 14 && mounted) _msg('Reward intent Firebase mein nahi mila. Unity callback record nahi hua; CLAIM dobara try karein.');
+        } else {
+          final intent = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+          final status = (intent['status'] ?? '').toString().toUpperCase();
+          if (status == 'VERIFIED') {
+            if (channelTaskKey != null) await _refreshOfficialTasks();
+            await _refreshRewardState();
+            if (mounted) _msg('Reward verified! Coins and task status updated.');
+            return;
+          }
+          if (status == 'FAILED' || status == 'CANCELLED') {
+            if (channelTaskKey != null) await _refreshOfficialTasks();
+            final reason = (intent['failureReason'] ?? intent['recoveryReason'] ?? 'Unity callback failed without a detailed reason').toString();
+            if (mounted) _msg('Reward verification failed: $reason. CLAIM unlocked; please retry.');
+            return;
+          }
+          if (status == 'PENDING' && attempt == 14) {
+            if (channelTaskKey != null) await _refreshOfficialTasks();
+            if (mounted) _msg('Unity S2S callback 30-second wait ke baad bhi nahi aaya. Coins credit nahi hue; CLAIM dobara try karein.');
+            return;
+          }
+        }
+      } catch (e) {
+        if (attempt == 14 && mounted) _msg('Reward status read failed: $e. CLAIM dobara try karein.');
       }
-      attempts++;
-      unawaited(_refreshRewardState());
-      if (attempts >= 15) {
-        timer.cancel();
-        if (identical(_rewardPollTimer, timer)) _rewardPollTimer = null;
-      }
-    });
+      await Future.delayed(const Duration(seconds: 2));
+    }
   }
 
   Future<void> _recordFreeScrimAd(Map match) async {
@@ -1010,6 +1032,7 @@ String _currentRewardDayKey() {
         'intentId': intentId,
         'type': type,
         'reference': reference,
+        if (type == 'channel_task') 'rewardCoins': _num(_channelTasks[channelTaskKey]?['coins']).toInt(),
         'createdAt': DateTime.now().millisecondsSinceEpoch,
         'status': 'PENDING',
       };
@@ -1080,7 +1103,7 @@ String _currentRewardDayKey() {
           onComplete: (_) {
             if (mounted) {
               setState(() { _unityLoading = false; _unityStatus = 'Ad completed • waiting for Unity server verification'; });
-              _startRewardStatePolling();
+              unawaited(_startRewardStatePolling(intentId: intentId, channelTaskKey: channelTaskKey));
               ScaffoldMessenger.of(context)
                 ..hideCurrentSnackBar()
                 ..showSnackBar(const SnackBar(
