@@ -1807,6 +1807,64 @@ String _currentRewardDayKey() {
     realC.dispose();nameC.dispose();bgmiC.dispose();upiC.dispose();holderC.dispose();accountC.dispose();ifscC.dispose();
   }
 
+
+  Future<void> _showCoinConversion() async {
+    final amountC=TextEditingController();
+    String requestId='coin_'+DateTime.now().microsecondsSinceEpoch+'_'+math.Random.secure().nextInt(1<<32);
+    bool busy=false, initialLoad=false;
+    int? pendingAmount;
+    List<Map<String,dynamic>> events=[];
+    String error='';
+    Future<void> load(void Function(void Function()) update) async {
+      try {
+        final token=await _freshAdminToken();
+        final r=await http.get(Uri.parse('https://sk-esports-reward-api.sahidkhanmewati02.workers.dev/coins/history'),headers:{'Authorization':'Bearer $token'}).timeout(const Duration(seconds:20));
+        if(r.statusCode!=200) throw Exception('History unavailable (HTTP ${r.statusCode})');
+        final data=jsonDecode(r.body) as Map;
+        update(()=>events=(data['events'] as List).map((e)=>Map<String,dynamic>.from(e as Map)).toList());
+      } catch(e){if(mounted) update(()=>error=e.toString());}
+    }
+    await showModalBottomSheet<void>(
+      context:context,isScrollControlled:true,backgroundColor:const Color(0xFF0D141F),
+      builder:(ctx)=>StatefulBuilder(builder:(ctx,update){
+        if(!initialLoad){initialLoad=true;Future.microtask(()=>load(update));}
+        return Padding(padding:EdgeInsets.fromLTRB(20,20,20,MediaQuery.of(ctx).viewInsets.bottom+20),child:SafeArea(child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Text('Convert & Coin History',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
+          const SizedBox(height:12),Text('Balance: $_coins coins  •  ₹$_wallet'),
+          const Text('1000 coins = ₹10. Minimum 1000 coins.'),
+          TextField(controller:amountC,keyboardType:TextInputType.number,inputFormatters:[FilteringTextInputFormatter.digitsOnly],onChanged:(_)=>update((){}),decoration:const InputDecoration(labelText:'Coins to convert')),
+          Text('You receive ₹${((int.tryParse(amountC.text)??0)/100).toStringAsFixed(2)}'),
+          const SizedBox(height:10),
+          SizedBox(width:double.infinity,child:FilledButton(onPressed:busy?null:() async {
+            final amount=int.tryParse(amountC.text)??0;
+            if(amount<1000||amount>_coins){update(()=>error='1000 ya usse zyada aur available balance tak coins daalo.');return;}
+            if(pendingAmount!=null && pendingAmount!=amount){update(()=>error='Pehle wahi amount retry karo; result confirm nahi hua hai.');return;}
+            pendingAmount=amount;
+            update((){busy=true;error='';});
+            try {
+              final token=await _freshAdminToken();
+              final r=await http.post(Uri.parse('https://sk-esports-reward-api.sahidkhanmewati02.workers.dev/coins/convert'),headers:{'Authorization':'Bearer $token','Content-Type':'application/json'},body:jsonEncode({'amount':amount,'requestId':requestId})).timeout(const Duration(seconds:25));
+              final data=jsonDecode(r.body) as Map;
+              if(r.statusCode!=200) throw Exception(data['error']??'Conversion failed');
+              if(mounted)setState((){_coins=_num(data['coins']);_wallet=_num(data['wallet']);});
+              amountC.clear();
+              pendingAmount=null;
+              requestId='coin_'+DateTime.now().microsecondsSinceEpoch+'_'+math.Random.secure().nextInt(1<<32);
+              if(ctx.mounted)update(()=>error='Conversion successful');
+              if(ctx.mounted)await load(update);
+            } catch(e){if(ctx.mounted)update(()=>error=e.toString());}
+            finally{if(ctx.mounted)update(()=>busy=false);}
+          },child:Text(busy?'Processing…':'Convert to cash'))),
+          if(error.isNotEmpty) Text(error,style:const TextStyle(color:Color(0xFFF59E0B))),
+          const Divider(),Row(children:[const Expanded(child:Text('Coin history',style:TextStyle(fontWeight:FontWeight.bold))),TextButton(onPressed:()=>load(update),child:const Text('Refresh'))]),
+          if(events.isEmpty) const Text('No recorded coin history. Tap Refresh to load.'),
+          for(final e in events) ListTile(contentPadding:EdgeInsets.zero,title:Text(e['source'].toString()),subtitle:Text(DateTime.fromMillisecondsSinceEpoch(_num(e['createdAt'])).toLocal().toString().split('.').first),trailing:Text('${_num(e['coinAmount'])>0?'+':''}${e['coinAmount']} coins')),
+        ]))));
+      }),
+    );
+    amountC.dispose();
+  }
+
   Widget _headerPill(IconData icon, String value, Color accent) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
     decoration: BoxDecoration(color: const Color(0xFF131E2E), borderRadius: BorderRadius.circular(10), border: Border.all(color: const Color(0xFF1D2F45))),
@@ -1871,19 +1929,6 @@ String _currentRewardDayKey() {
       ))))),
       const SizedBox(height:12),
       if(_earnTab==0)...[
-        Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFF123B35),Color(0xFF0D141F)]),borderRadius:BorderRadius.circular(15),border:Border.all(color:const Color(0xFF1D4B45))),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          const Row(children:[Icon(Icons.people_alt,color:Color(0xFF10B981)),SizedBox(width:8),Text('REFER & EARN',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w900))]),
-          const SizedBox(height:10),
-          Row(children:[
-            Expanded(child:Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:Colors.black.withOpacity(.22),borderRadius:BorderRadius.circular(10)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-              Text('YOUR REFERRAL CODE',style:TextStyle(color:Color(0xFF94A3B8),fontSize:9,fontWeight:FontWeight.bold)),
-              SizedBox(height:4),Text('SKSAHID',style:TextStyle(color:Color(0xFFF59E0B),fontSize:20,fontWeight:FontWeight.w900,letterSpacing:1.4)),
-            ]))),
-            const SizedBox(width:8),
-            ElevatedButton.icon(onPressed:() async{await Clipboard.setData(const ClipboardData(text:'SKSAHID'));if(mounted)_msg('Referral code copied!');},icon:const Icon(Icons.copy,size:15),label:const Text('COPY'),style:ElevatedButton.styleFrom(backgroundColor:const Color(0xFF10B981),foregroundColor:Colors.black)),
-          ]),
-        ])),
-        const SizedBox(height:14),
         const Text('OFFICIAL CHANNEL TASKS',style:TextStyle(color:Color(0xFF38BDF8),fontWeight:FontWeight.w900,letterSpacing:.6)),
         const SizedBox(height:9),...official.where((key) => _channelTasks[key]?['enabled'] == true).map(officialCard),
         const SizedBox(height:8),
@@ -1975,6 +2020,19 @@ String _currentRewardDayKey() {
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 90),
       children: [
+        Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFF123B35),Color(0xFF0D141F)]),borderRadius:BorderRadius.circular(15),border:Border.all(color:const Color(0xFF1D4B45))),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Row(children:[Icon(Icons.people_alt,color:Color(0xFF10B981)),SizedBox(width:8),Text('REFER & EARN',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w900))]),
+          const SizedBox(height:10),
+          Row(children:[
+            Expanded(child:Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:Colors.black.withOpacity(.22),borderRadius:BorderRadius.circular(10)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Text('YOUR REFERRAL CODE',style:TextStyle(color:Color(0xFF94A3B8),fontSize:9,fontWeight:FontWeight.bold)),
+              SizedBox(height:4),Text('SKSAHID',style:TextStyle(color:Color(0xFFF59E0B),fontSize:20,fontWeight:FontWeight.w900,letterSpacing:1.4)),
+            ]))),
+            const SizedBox(width:8),
+            ElevatedButton.icon(onPressed:() async{await Clipboard.setData(const ClipboardData(text:'SKSAHID'));if(mounted)_msg('Referral code copied!');},icon:const Icon(Icons.copy,size:15),label:const Text('COPY'),style:ElevatedButton.styleFrom(backgroundColor:const Color(0xFF10B981),foregroundColor:Colors.black)),
+          ]),
+        ])),
+        const SizedBox(height:14),
         Container(
           padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
           decoration: BoxDecoration(
@@ -4953,7 +5011,7 @@ String _currentRewardDayKey() {
                     if (joined && _slotNumberFor(m, widget.uid) > 0) Padding(padding: const EdgeInsets.only(top: 3), child: Text('YOUR SLOT #${_slotNumberFor(m, widget.uid)}', style: const TextStyle(color: Color(0xFF10B981), fontSize: 9, fontWeight: FontWeight.bold))),
                   ])),
                   const SizedBox(width: 10),
-                  ElevatedButton(style: ElevatedButton.styleFrom(minimumSize: const Size(76, 38), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), backgroundColor: joined ? const Color(0xFF10B981) : const Color(0xFFF59E0B), foregroundColor: Colors.black), onPressed: (joined || isFull || closed || _isMatchCompleted(m)) ? null : () => _startJoinAd(m), child: Text(joined ? 'JOINED' : (closed ? 'CLOSED' : (isFull ? 'FULL' : 'JOIN ₹${m['fee']}')), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 11))),
+                  ElevatedButton(style: ElevatedButton.styleFrom(minimumSize: const Size(76, 38), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), backgroundColor: joined ? const Color(0xFF10B981) : const Color(0xFFF59E0B), foregroundColor: Colors.black), onPressed: (joined || isFull || closed || _isMatchCompleted(m)) ? null : () => _startJoinAd(m), child: Text(joined ? 'JOINED' : (closed ? 'CLOSED' : (isFull ? 'FULL' : ((_num(m['fee']) == 0 || (m['mode'] ?? '').toString().toLowerCase().contains('free')) ? 'WATCH ${_num(_adLimits['freeScrimAdsRequired']).toInt().clamp(1, 20)} ADS & JOIN' : 'JOIN ₹${m['fee']}'))), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 11))),
                 ]),
               ]),
             ),
@@ -5202,7 +5260,7 @@ String _currentRewardDayKey() {
             Text('SK ESPORTS', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900, letterSpacing: .8)),
             SizedBox(height: 3), Row(children: [Icon(Icons.verified, color: Color(0xFF10B981), size: 12), SizedBox(width: 4), Text('BGMI  •  LVL 30+ VERIFIED', style: TextStyle(color: Color(0xFF10B981), fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: .5))]),
           ])),
-          _headerPill(Icons.monetization_on, '$_coins', const Color(0xFFF59E0B)), const SizedBox(width: 6),
+          InkWell(onTap: _showCoinConversion, child: _headerPill(Icons.monetization_on, '$_coins', const Color(0xFFF59E0B))), const SizedBox(width: 6),
           _headerPill(Icons.account_balance_wallet, '₹$_wallet', const Color(0xFF10B981)),
           IconButton(icon: const Icon(Icons.notifications_none, color: Color(0xFF94A3B8)), onPressed: _sync, tooltip: 'Refresh'),
         ]))),
