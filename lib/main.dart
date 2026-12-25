@@ -783,7 +783,17 @@ class _HomeScreenState extends State<HomeScreen> {
         ? Map<String, dynamic>.from(_channelTaskClaims[taskKey]) : <String, dynamic>{};
     final status = (current['status'] ?? '').toString().toUpperCase();
     if (status == 'CLAIMED') return _msg('This task is already claimed.');
-    if (status == 'PENDING') return _msg('Your reward is waiting for Unity server verification.');
+    if (status == 'PENDING') {
+      final pendingAt = _num(current['adCompletedAt']);
+      final age = pendingAt > 0 ? DateTime.now().millisecondsSinceEpoch - pendingAt : 0;
+      if (age < 30000) return _msg('Reward verification is still running. You can retry after 30 seconds.');
+      final token = await _freshAdminToken();
+      final retry = await http.patch(Uri.parse('$kDbUrl/userTaskClaims/${widget.uid}/$taskKey.json?auth=$token'), headers: {'Content-Type': 'application/json'}, body: jsonEncode({'status': 'JOINED', 'retryAvailableAt': DateTime.now().millisecondsSinceEpoch})).timeout(const Duration(seconds: 12));
+      if (retry.statusCode < 200 || retry.statusCode >= 300) return _msg('Task retry state save nahi hui. Refresh karein.');
+      if (mounted) setState(() => _channelTaskClaims[taskKey] = {...current, 'status': 'JOINED'});
+      _showUnityRewarded(channelTaskKey: taskKey);
+      return;
+    }
     if (status == 'JOINED') {
       _showUnityRewarded(channelTaskKey: taskKey);
       return;
@@ -1087,7 +1097,7 @@ String _currentRewardDayKey() {
         );
       },
       onFailed: (_, error, message) {
-        _cancelUnityRewardIntent();
+        _cancelUnityRewardIntent(intentId);
         if (mounted) { setState(() { _unityLoading = false; _unityStatus = 'Ad load failed'; }); _msg('Ad load failed. No reward; retry karein.'); }
       },
     );
