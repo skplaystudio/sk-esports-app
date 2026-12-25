@@ -1043,7 +1043,6 @@ String _currentRewardDayKey() {
     final placement = (_adsConfig['rewardedPlacementId'] ?? '').toString().trim();
     if (_adsConfig['rewardedEnabled'] != true || placement.isEmpty) return _msg('Rewarded Ads disabled or Placement ID missing.');
     if (!_unityReady) return _msg(_unityStatus);
-    if (_unityLoading) return;
     if (watchAndEarn) {
       if (_adLimits['watchAndEarnEnabled'] == false) return _msg('Watch & Earn is currently disabled by Admin.');
       final cap = _num(_adLimits['watchAndEarnDailyCap']).toInt().clamp(1, 1000);
