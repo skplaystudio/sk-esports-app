@@ -530,6 +530,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final Map<String, Map<String, TextEditingController>> _channelTaskControllers = {};
   final Map<String, bool> _channelTaskEnabled = {'telegram': true, 'youtube': true, 'instagram': true};
   Map<String, Map<String, dynamic>> _channelTasks = {};
+  Map<String, Map<String, dynamic>> _customChannelTasks = {};
   Map<String, dynamic> _channelTaskClaims = {};
   bool _unityReady = false, _unityInitStarted = false, _unityLoading = false;
   String _unityStatus = 'Unity Ads configuration loading';
@@ -761,6 +762,11 @@ class _HomeScreenState extends State<HomeScreen> {
           }
         });
       }
+      final customResponse = await http.get(Uri.parse('$kDbUrl/config/customTasks.json?auth=$token')).timeout(const Duration(seconds: 10));
+      if (customResponse.statusCode == 200) {
+        final rawCustom = customResponse.body == 'null' ? <String,dynamic>{} : Map<String,dynamic>.from(jsonDecode(customResponse.body) as Map);
+        if (mounted) setState(() => _customChannelTasks = {for (final entry in rawCustom.entries) if (entry.value is Map) entry.key: Map<String,dynamic>.from(entry.value as Map)});
+      }
       if (!isAdmin) {
         final claimsResponse = await http.get(Uri.parse('$kDbUrl/userTaskClaims/${widget.uid}.json?auth=$token')).timeout(const Duration(seconds: 10));
         final tasksResponse = await http.get(Uri.parse('$kDbUrl/users/${widget.uid}/tasks.json?auth=$token')).timeout(const Duration(seconds: 10));
@@ -808,7 +814,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _openOfficialChannelTask(String taskKey) async {
     if (mounted) ScaffoldMessenger.of(context).clearSnackBars();
-    final task = _channelTasks[taskKey];
+    final task = _channelTasks[taskKey] ?? _customChannelTasks[taskKey];
     if (task == null || task['enabled'] != true) return _msg('This task is currently disabled.');
     final current = _channelTaskClaims[taskKey] is Map
         ? Map<String, dynamic>.from(_channelTaskClaims[taskKey]) : <String, dynamic>{};
@@ -1096,7 +1102,7 @@ String _currentRewardDayKey() {
         'intentId': intentId,
         'type': type,
         'reference': reference,
-        if (type == 'channel_task') 'rewardCoins': _num(_channelTasks[channelTaskKey]?['coins']).toInt(),
+        if (type == 'channel_task') 'rewardCoins': _num((_channelTasks[channelTaskKey] ?? _customChannelTasks[channelTaskKey])?['coins']).toInt(),
         'createdAt': DateTime.now().millisecondsSinceEpoch,
         'status': 'PENDING',
       };
@@ -1395,6 +1401,7 @@ String _currentRewardDayKey() {
         }
         _youtubeTasks = cfg['youtubeTasks'] is List ? (cfg['youtubeTasks'] as List).whereType<Map>().map((x)=>Map<String,dynamic>.from(x)).where((x)=>x['enabled']==true).toList() : <Map<String,dynamic>>[];
         final rawChannelTasks = cfg['channelTasks'] is Map ? Map<String, dynamic>.from(cfg['channelTasks']) : <String, dynamic>{};
+        _customChannelTasks = cfg['customTasks'] is Map ? {for (final entry in Map<String,dynamic>.from(cfg['customTasks']).entries) if (entry.value is Map) entry.key: Map<String,dynamic>.from(entry.value as Map)} : <String,Map<String,dynamic>>{};
         for (final key in const ['telegram', 'youtube', 'instagram']) {
           const taskDefaults = <String, Map<String, dynamic>>{
             'telegram': {'enabled': true, 'title': 'Join Telegram Community', 'subtitle': 'SK ESPORTS Official', 'url': 'https://t.me/SK_ESPORTSOFFICIAL', 'coins': 15},
@@ -2025,6 +2032,7 @@ String _currentRewardDayKey() {
       if(_earnTab==0)...[
         const Text('OFFICIAL CHANNEL TASKS',style:TextStyle(color:Color(0xFF38BDF8),fontWeight:FontWeight.w900,letterSpacing:.6)),
         const SizedBox(height:9),...official.where((key) => _channelTasks[key]?['enabled'] == true).map(officialCard),
+        ..._customChannelTasks.entries.where((entry)=>entry.value['enabled']==true).map((entry)=>officialCard(entry.key)),
         const SizedBox(height:8),
         const Text('OFFERWALL & SURVEYS',style:TextStyle(color:Color(0xFF38BDF8),fontWeight:FontWeight.w900)),
         const SizedBox(height:8),
