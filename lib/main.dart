@@ -5063,7 +5063,7 @@ String _currentRewardDayKey() {
               child: InkWell(
                 onTap: () async {
                   final u = Uri.tryParse(_promoClickUrl);
-                  if (u != null && (u.scheme == 'https' || u.scheme == 'http')) {
+                  if (u != null && u.scheme == 'https' && u.host.isNotEmpty) {
                     await launchUrl(u, mode: LaunchMode.externalApplication);
                   }
                 },
@@ -5140,7 +5140,7 @@ String _currentRewardDayKey() {
         )),
         if (showAutoAd)
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 18),
             child: Card(
               margin: EdgeInsets.zero,
               clipBehavior: Clip.antiAlias,
