@@ -540,6 +540,8 @@ class _HomeScreenState extends State<HomeScreen> {
   String _realName = '', _gender = 'Prefer not to say', _payoutType = 'UPI', _payoutHolder = '', _payoutAccount = '', _payoutIfsc = '';
   String _joinAdUrl = 'https://example.com', _roomAdUrl = 'https://example.com';
   String _promoImageUrl = '', _promoClickUrl = '';
+  List<Map<String,dynamic>> _promoSlides=[];
+  bool _promoAutoSlide=true;
   String _adsterraBannerCode = '';
   bool _promoEnabled = false, _autoBannerAdEnabled = true, _bannerEnabled = false;
   bool _loading = true;
@@ -1221,6 +1223,9 @@ String _currentRewardDayKey() {
         _joinAdUrl = c['joinAdUrl'] ?? 'https://example.com';
         _roomAdUrl = c['roomAdUrl'] ?? 'https://example.com';
         _promoImageUrl = c['promoImageUrl'] ?? '';
+        final slides=c['promoSlides'];
+        _promoSlides=slides is Map?slides.entries.map((e)=>{'id':e.key.toString(),...Map<String,dynamic>.from(e.value as Map)}).where((e)=>e['enabled']==true).toList():[];
+        _promoAutoSlide=c['promoAutoSlideEnabled']!=false;
         _promoClickUrl = c['promoClickUrl'] ?? '';
         _promoEnabled = c['promoEnabled'] == true;
         _adsterraBannerCode = c['adsterraBannerCode']?.toString() ?? '';
@@ -5020,7 +5025,7 @@ String _currentRewardDayKey() {
   }
 
   Widget build(BuildContext context) {
-    final showPromo = _promoEnabled && _promoImageUrl.isNotEmpty;
+    final showPromo = _promoSlides.isNotEmpty;
     final showAutoAd = _bannerEnabled && _autoBannerAdEnabled && _adsterraBannerCode.trim().isNotEmpty;
     final showBanner = showPromo;
     // Restore Super Admin dashboard shortcuts above Matches; Co-Admin tools stay in Admin tab.
@@ -5057,23 +5062,7 @@ String _currentRewardDayKey() {
         itemCount: visibleMatches.length + leadingItems,
         itemBuilder: (_, i) {
           if (showPromo && i == 0) {
-            return Card(
-              margin: const EdgeInsets.only(bottom: 12),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () async {
-                  final u = Uri.tryParse(_promoClickUrl);
-                  if (u != null && u.scheme == 'https' && u.host.isNotEmpty) {
-                    await launchUrl(u, mode: LaunchMode.externalApplication);
-                  }
-                },
-                child: Image.network(_promoImageUrl, height: 110, width: double.infinity, fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const Padding(
-                    padding: EdgeInsets.all(16), child: Text('SK ESPORTS PROMO'),
-                  ),
-                ),
-              ),
-            );
+            return _PromoCarousel(slides:_promoSlides,auto:_promoAutoSlide);
           }
           final m = visibleMatches[i - leadingItems],
               joined = m['isJoined'] == true,
@@ -5409,4 +5398,48 @@ String _currentRewardDayKey() {
     );
   }
 
+}
+
+class _BannerEditor extends StatefulWidget {
+ const _BannerEditor({required this.config,required this.onSave});
+ final Map<String,dynamic> config;
+ final Future<void> Function(Map<String,dynamic>) onSave;
+ @override State<_BannerEditor> createState()=>_BannerEditorState();
+}
+class _BannerEditorState extends State<_BannerEditor>{
+ late List<Map<String,dynamic>> slides;
+ late bool auto;
+ bool editing=false;
+ @override void initState(){super.initState();final raw=widget.config['promoSlides'];slides=raw is Map?raw.entries.map((e)=>{'id':e.key.toString(),...Map<String,dynamic>.from(e.value as Map)}).toList():<Map<String,dynamic>>[];auto=widget.config['promoAutoSlideEnabled']!=false;}
+ Future<void> edit([int? index]) async {
+ final image=TextEditingController(text:index==null?'':slides[index]['imageUrl']?.toString()??'');
+ final click=TextEditingController(text:index==null?'':slides[index]['clickUrl']?.toString()??'');
+ bool enabled=index==null?true:slides[index]['enabled']==true;
+ final result=await showDialog<Map<String,dynamic>>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,update)=>AlertDialog(title:const Text('Promo slide'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:image,decoration:const InputDecoration(labelText:'Image URL (HTTPS)')),TextField(controller:click,decoration:const InputDecoration(labelText:'Click URL (HTTPS, optional)')),SwitchListTile(title:const Text('Enabled'),value:enabled,onChanged:(v)=>update(()=>enabled=v))]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),FilledButton(onPressed:(){bool valid(String v){final u=Uri.tryParse(v);return u!=null&&u.scheme=='https'&&u.host.isNotEmpty;}if(!valid(image.text.trim())||(click.text.trim().isNotEmpty&&!valid(click.text.trim())))return;Navigator.pop(ctx,{'imageUrl':image.text.trim(),'clickUrl':click.text.trim(),'enabled':enabled});},child:const Text('Save'))])));
+ if(result!=null&&mounted)setState((){if(index==null){slides.add({'id':DateTime.now().microsecondsSinceEpoch.toString(),...result});}else{slides[index]={...slides[index],...result};}});
+ }
+ Future<void> save() async {await widget.onSave({'promoSlides':{for(final s in slides)s['id']:{'imageUrl':s['imageUrl'],'clickUrl':s['clickUrl'],'enabled':s['enabled']}},'promoAutoSlideEnabled':auto,'promoEnabled':true});}
+ @override Widget build(BuildContext context)=>Column(children:[
+ SwitchListTile(dense:true,title:const Text('Auto slide enabled • 3 seconds'),value:auto,onChanged:(v)=>setState(()=>auto=v)),
+ TextButton.icon(onPressed:()=>setState(()=>editing=!editing),icon:const Icon(Icons.edit),label:Text(editing?'Close':'Edit slides')),
+ if(editing)...[for(var i=0;i<slides.length;i++) ListTile(dense:true,title:Text('Slide ${i+1}'),subtitle:Text('${slides[i]['imageUrl']}'),trailing:Row(mainAxisSize:MainAxisSize.min,children:[IconButton(onPressed:()=>edit(i),icon:const Icon(Icons.edit)),IconButton(onPressed:()=>setState(()=>slides.removeAt(i)),icon:const Icon(Icons.delete))])),TextButton.icon(onPressed:()=>edit(),icon:const Icon(Icons.add),label:const Text('Add slide'))],
+ FilledButton(onPressed:save,child:const Text('Save promo carousel'))
+ ]);
+}
+
+class _PromoCarousel extends StatefulWidget {
+ const _PromoCarousel({required this.slides,required this.auto});
+ final List<Map<String,dynamic>> slides;
+ final bool auto;
+ @override State<_PromoCarousel> createState()=>_PromoCarouselState();
+}
+class _PromoCarouselState extends State<_PromoCarousel>{
+ final controller=PageController();
+ Timer? timer;
+ int index=0;
+ void schedule(){timer?.cancel();if(widget.auto&&widget.slides.length>1){timer=Timer.periodic(const Duration(seconds:3),(_){if(mounted&&controller.hasClients){index=(index+1)%widget.slides.length;controller.animateToPage(index,duration:const Duration(milliseconds:300),curve:Curves.easeInOut);}});}}
+ @override void initState(){super.initState();schedule();}
+ @override void didUpdateWidget(covariant _PromoCarousel old){super.didUpdateWidget(old);if(old.auto!=widget.auto||old.slides.length!=widget.slides.length){index=0;if(controller.hasClients)controller.jumpToPage(0);schedule();}}
+ @override void dispose(){timer?.cancel();controller.dispose();super.dispose();}
+ @override Widget build(BuildContext context)=>Card(margin:const EdgeInsets.only(bottom:12),clipBehavior:Clip.antiAlias,child:SizedBox(height:110,child:PageView.builder(controller:controller,itemCount:widget.slides.length,onPageChanged:(i)=>index=i,itemBuilder:(ctx,i){final slide=widget.slides[i];return InkWell(onTap:()async{final u=Uri.tryParse(slide['clickUrl']?.toString()??'');if(u!=null&&u.scheme=='https'&&u.host.isNotEmpty)await launchUrl(u,mode:LaunchMode.externalApplication);},child:Image.network(slide['imageUrl'].toString(),width:double.infinity,fit:BoxFit.cover,errorBuilder:(_,__,___)=>const Center(child:Text('SK ESPORTS PROMO'))));})));
 }
