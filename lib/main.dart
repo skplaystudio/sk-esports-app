@@ -2044,7 +2044,7 @@ String _currentRewardDayKey() {
       if(_earnTab==0)...[
         const Text('OFFICIAL CHANNEL TASKS',style:TextStyle(color:Color(0xFF38BDF8),fontWeight:FontWeight.w900,letterSpacing:.6)),
         const SizedBox(height:9),...official.where((key) => _channelTasks[key]?['enabled'] == true).map(officialCard),
-        ..._customChannelTasks.entries.where((entry)=>entry.value['enabled']==true).map((entry)=>officialCard(entry.key)),
+        ..._customChannelTasks.entries.where((entry)=>!official.contains(entry.key) && entry.value['enabled']==true).map((entry)=>officialCard(entry.key)),
         const SizedBox(height:8),
         const Text('OFFERWALL & SURVEYS',style:TextStyle(color:Color(0xFF38BDF8),fontWeight:FontWeight.w900)),
         const SizedBox(height:8),
