@@ -544,6 +544,9 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _promoAutoSlide=true;
   String _adsterraBannerCode = '';
   bool _promoEnabled = false, _autoBannerAdEnabled = true, _bannerEnabled = false;
+  bool _unityBannerEnabled=false;
+  String _unityBannerPlacement='BP_Banner_Android';
+  int _unityBannerRefresh=30;
   bool _loading = true;
   String _superAdminUid = '';
   DateTime _clock = DateTime.now();
@@ -1231,6 +1234,10 @@ String _currentRewardDayKey() {
         _adsterraBannerCode = c['adsterraBannerCode']?.toString() ?? '';
         _autoBannerAdEnabled = c['autoBannerAdEnabled'] != false;
         _bannerEnabled = c['bannerEnabled'] == true;
+        final unityAds=c['ads'] is Map?c['ads'] as Map:const {};
+        _unityBannerEnabled=unityAds['bannerEnabled']==true;
+        _unityBannerPlacement='${unityAds['bannerPlacementId']??'BP_Banner_Android'}';
+        _unityBannerRefresh=(int.tryParse('${unityAds['bannerRefreshSeconds']??30}')??30).clamp(1,3600);
         _adsterraBannerCodeController.text = _adsterraBannerCode;
         _superAdminUid = '${c['superAdminUid'] ?? ''}';
         _joinAdUrlController.text = _joinAdUrl;
@@ -5378,7 +5385,9 @@ String _currentRewardDayKey() {
       floatingActionButton: !_loading && _tab == 1 && _earnTab == 3
           ? FloatingActionButton.extended(onPressed: _shareInvite, backgroundColor: const Color(0xFF10B981), foregroundColor: const Color(0xFF06251D), icon: const Icon(Icons.ios_share_rounded), label: const Text('Invite Friends', style: TextStyle(fontWeight: FontWeight.w900)))
           : null,
-      bottomNavigationBar: BottomNavigationBar(
+      bottomNavigationBar: Column(mainAxisSize:MainAxisSize.min,children:[
+        if(_unityReady && _unityBannerEnabled && _unityBannerPlacement.isNotEmpty) SafeArea(top:false,child:SizedBox(height:60,child:_UnityBannerSlot(placement:_unityBannerPlacement,seconds:_unityBannerRefresh))),
+        BottomNavigationBar(
         type: BottomNavigationBarType.fixed,
         backgroundColor: const Color(0xFF0D141F),
         elevation: 12,
@@ -5395,6 +5404,7 @@ String _currentRewardDayKey() {
           BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Profile'),
         ],
       ),
+      ]),
     );
   }
 
@@ -5442,4 +5452,18 @@ class _PromoCarouselState extends State<_PromoCarousel>{
  @override void didUpdateWidget(covariant _PromoCarousel old){super.didUpdateWidget(old);if(old.auto!=widget.auto||old.slides.length!=widget.slides.length){index=0;if(controller.hasClients)controller.jumpToPage(0);schedule();}}
  @override void dispose(){timer?.cancel();controller.dispose();super.dispose();}
  @override Widget build(BuildContext context)=>Card(margin:const EdgeInsets.only(bottom:12),clipBehavior:Clip.antiAlias,child:SizedBox(height:110,child:PageView.builder(controller:controller,itemCount:widget.slides.length,onPageChanged:(i)=>index=i,itemBuilder:(ctx,i){final slide=widget.slides[i];return InkWell(onTap:()async{final u=Uri.tryParse(slide['clickUrl']?.toString()??'');if(u!=null&&u.scheme=='https'&&u.host.isNotEmpty)await launchUrl(u,mode:LaunchMode.externalApplication);},child:Image.network(slide['imageUrl'].toString(),width:double.infinity,fit:BoxFit.cover,errorBuilder:(_,__,___)=>const Center(child:Text('SK ESPORTS PROMO'))));})));
+}
+
+class _UnityBannerSlot extends StatefulWidget {
+ const _UnityBannerSlot({required this.placement,required this.seconds});
+ final String placement; final int seconds;
+ @override State<_UnityBannerSlot> createState()=>_UnityBannerSlotState();
+}
+class _UnityBannerSlotState extends State<_UnityBannerSlot>{
+ Timer? timer; int generation=0;
+ void schedule(){timer?.cancel();timer=Timer.periodic(Duration(seconds:widget.seconds),(_){if(mounted)setState(()=>generation++);});}
+ @override void initState(){super.initState();schedule();}
+ @override void didUpdateWidget(covariant _UnityBannerSlot old){super.didUpdateWidget(old);if(old.seconds!=widget.seconds||old.placement!=widget.placement){generation++;schedule();}}
+ @override void dispose(){timer?.cancel();super.dispose();}
+ @override Widget build(BuildContext context)=>KeyedSubtree(key:ValueKey('${widget.placement}-$generation'),child:UnityBannerAd(placementId:widget.placement));
 }
